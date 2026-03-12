@@ -1,0 +1,3060 @@
+
+===== PAGE 1 =====
+
+Published as a conference paper at ICLR 2026
+INFINITEHORIZONMARKOVECONOMIES
+Denizalp Goktas∗
+Cornell Tech, Computer Science
+Sadie Zhao∗& Yiling Chen
+Harvard University, Computer Science
+Amy Greenwald
+Brown University, Computer Science
+ABSTRACT
+We study Markov pseudo-games, a framework that unifies Markov games and
+pseudo-games by incorporating both dynamic uncertainty and action-dependent
+feasibility. We establish the existence of equilibria and present a first-order solu-
+tion method with polynomial-time guarantees. As an application, we show that
+recursive Radner equilibria in infinite horizon Markov exchange economies can be
+formulated as equilibria of concave Markov pseudo-games, thereby establishing
+their existence and enabling algorithmic approximation. Finally, we demonstrate
+the practical effectiveness of our method by implementing a generative adversarial
+policy network and computing equilibria in several infinite horizon economies.
+1 INTRODUCTION
+A central goal of economics is to understand how rational agents interact in dynamic, uncertain
+environments and how such interactions give rise to equilibria. From Walras’ model of markets
+as systems of supply and demand, to Arrow & Debreu’s competitive economies as pseudo-games,
+general equilibrium theoryhas provided a rigorous mathematical framework for modeling economies.
+Yet, classical formulations are inherentlystatic: they capture only a single period of trade and, even
+when commodities are made contingent on future states, they rely on the unrealistic assumption of a
+completemarket, meaning a full set of state-contingent assets. As a result, they fail to capture the
+ongoing uncertainty and dynamic decision-making that characterize real-world economies, especially
+those involving sequential trade of financial assets, intertemporal borrowing and lending, and evolving
+shocks to productivity or preferences.
+Radner (1972) introducedstochastic exchange economies, finite-horizon models in which agents trade
+commodities and assets under uncertainty, leading to the canonical notion ofRadner equilibrium.
+These models provide a dynamic extension of Arrow–Debreu economies by linking a sequence of
+spot markets through asset trade, but they retain a finite time horizon. Beyond the finite, infinite
+horizon stochastic economies are particularly attractive for macroeconomic applications, as they
+are better suited to modeling long-run phenomena such as asset bubbles (Huang & Werner, 2000),
+economic growth, and persistent aggregate shocks. However, infinite horizons introduce substantial
+theoretical difficulties. For example, they permit the possibility of Ponzi schemes in asset markets, in
+which agents indefinitely roll over debt, thereby complicating equilibrium existence in incomplete
+markets. Magill & Quinzii (1994) extended Radner’s framework to the infinite-horizon setting, albeit
+with financial assets rather than arbitrary assets, and provided conditions under which sequential
+competitive equilibria exist. Despite these advances, computational progress has been limited, with
+most solution methods still largely confined to finite-horizon environments (Sargent & Ljungqvist,
+2000; Taylor & Woodford, 1999; Fernández-Villaverde, 2023). These difficulties highlight the need
+for new computational methods and theoretical frameworks in which to analyze infinite horizon
+models.
+We address this challenge in the context ofMarkov pseudo-games, a model we develop that combines
+the dynamic uncertainty of Markov games with the action-dependent feasibility of pseudo-games.
+This framework not only extends Arrow & Debreu’s pseudo-games to a dynamic setting, but it is also
+∗Equal contribution.
+1
+
+===== PAGE 2 =====
+
+Published as a conference paper at ICLR 2026
+sufficiently expressive to modelinfinite horizon Markov exchange economies with potentially incom-
+plete markets. In this way, our framework unifies the game-theoretic perspective and the economic
+perspective: it serves as a Markov game model with computable equilibria, while simultaneously
+capturing the structure of general infinite horizon economies.
+ContributionsIn Section 2, we introduce Markov pseudo-games (MPGs), and we establish the
+existence of (pure)generalized Markov perfect equilibria (GMPE)in concave Markov pseudo-games
+(Theorem 2.1), extending Arrow–Debreu’s classical existence result for pseudo-games to dynamic
+settings. This result implies the existence of pure (or deterministic) Markov perfect equilibria in a
+large class of continuous-action Markov games for which existence, to the best of our knowledge, was
+heretofore known only in mixed (or randomized) policies (Fink, 1964; Takahashi, 1964). Although
+the computation of GMPE is PPAD-hard in general, by taking advantage of the recent progress on
+solving generative adversarial learning problems (e.g., (Lin et al., 2020; Daskalakis et al., 2020)), we
+show that an approximate stationary point of the exploitability (i.e., the players’ cumulative maximum
+regret) can be computed in polynomial time under mild assumptions (Theorem 2.2). This result
+implies that a policy profile that satisfies necessary first-order stationarity conditions for a GMPE
+in Markov pseudo-games with a bounded best-response mismatch coefficient (Lemma 5) can be
+computed via policy gradient in polynomial time, a result which is analogous to known computational
+results for zero-sum Markov games (Daskalakis et al., 2020).
+In Section 3, we introduce an extension of Magill & Quinzii (1994)’s infinite horizon exchange
+economy, which we call aninfinite horizon Markov exchange economy. 1 The Markov restriction
+allows us to establish the existence of arecursive Radner equilibrium (RRE)(Theorem 3.1). Our
+proof reformulates the set of RRE of any infinite horizon Markov exchange economy as the set of
+GMPE of an associated Markov pseudo-game (Theorem 3.1). To our knowledge, ours is the first
+result of its kind for such a general setting, as previous recursive competitive equilibrium existence
+proofs were restricted to economies with one consumer (also called the representative agent), one
+commodity, or one asset (Mehra & Prescott, 1977; Prescott & Mehra, 1980). The aforementioned
+computability results allow us to conclude that an approximate stationary point of the exploitability
+of the Markov pseudo-game associated with any infinite horizon Markov exchange economy can be
+computed in polynomial time (Theorem 3.2).
+Finally, in Section 4 we implement our policy gradient method in the form of a generative adversarial
+policy network (GAPNet), and use it to search for RRE in three infinite horizon Markov exchange
+economies with three different types of consumer utility functions. Experimentally, we observe that
+GAPNet finds approximate equilibrium policies that are closer to GMPE than those produced by a
+standard baseline for solving stochastic economies.
+2 MARKOVPSEUDO-GAMES
+We begin by developing our formal game model.2 The games we study are stochastic, in the sense of
+Shapley (1953), Fink (1964), and Takahashi (1964). Further, they are pseudo-games, in the sense of
+Arrow & Debreu (1954a), as the players’ feasible action sets are determined by other players’ choices.
+We model stochastic pseudo-games, and dub themMarkov pseudo-games(MPGs); 3 the games are
+Markov in that the stochastic transitions depend only on the most recent state and player actions.
+ModelAn(infinite horizon discounted) Markov pseudo-game M .= (n, m,S,A,X,r, p, γ, µ) is
+an n-player dynamic game played over an infinite discrete time horizon. The game starts at time
+t= 0 in some initial state S(0) ∼µ∈∆(S) drawn randomly from a set of states S ⊆R l. At this
+and each subsequent time period t= 1,2, . . . , the players encounter a state s(t) ∈ S , in which each
+player i∈[n] simultaneously takes anaction a(t)
+i ∈ X i(s(t),a (t)
+−i) from aset of feasible actions
+Xi(s(t),a (t)
+−i)⊆ A i ⊆R m, determined by afeasible action correspondence Xi :S × A −i ⇒A i,
+which takes as input the current state s(t) and the other players’ actionsa(t)
+−i ∈ A −i, and outputs a
+subset of playeri’s action spaceA i. We defineX(s,a) .=×i∈[n] Xi(s,a −i).
+1On the one hand, our model generalizes Magill & Quinzii’s to a setting with arbitrary not just financial
+assets; on the other hand, we restrict the transition model to be Markov.
+2Explanations of notation and definitions of mathematical terminology can be found in Appendix A.
+3following Littman (1994).
+2
+
+===== PAGE 3 =====
+
+Published as a conference paper at ICLR 2026
+Once the players have taken their actions a(t) .= (a (t)
+1 , . . . ,a(t)
+n ), each player i∈[n] receives a
+reward ri(s(t),a (t)) given by areward function r:S × A →R n, after which the game either ends
+with probability 1−γ , where γ∈(0,1) is called thediscount factor, or continues on to time period
+t+ 1 , transitioning to a new state S(t+1) ∼p(· |s (t),a (t)), according to atransitionprobability
+function p:S × S × A →R +, where p(s(t+1) |s (t),a (t))∈[0,1] denotes the probability of
+transitioning to states (t+1) ∈ Sfrom states (t) ∈ Swhen action profilea (t) ∈ Ais played.
+Our focus is on continuous-state and continuous-action MPGs, where the state and action spaces are
+non-empty and compact, and the reward functions are continuous and bounded in each ofsanda.
+Ahistory h= ((s (t),a (t))τ−1
+t=0 ,s (τ))∈ H τ .= (S × A) τ × S of length τ∈N∪ {∞} is a sequence
+of states and action profiles. Overloading notation, we define thehistory space H .=S∞
+τ=0 Hτ . For
+any player i∈[n] , apolicy πi :H → A i is a mapping from histories of any length to i’s space
+of (pure) actions. We define the space of all (deterministic) policies as Pi
+.={π i :H → A i}. A
+Markov policy(Maskin & Tirole, 2001) πi is a policy s.t. πi(s(τ)) =π i(h), for all histories h∈ H τ
+of length τ∈N +, where s(τ) denotes the final state of history h. As Markov policies are only
+state-contingent, we can compactly represent the space of all Markov policies for player i∈[n] as
+Pmarkov
+i
+.={π i :S → A i}.
+Fixing player i∈[n] and π−i ∈ P −i, we define thefeasible policy correspondence Fi(π−i) .=
+{πi ∈ P i | ∀h∈ H,π i(h)∈ X i(s(τ) ,π −i(h))}, given history h∈ H τ , and thefeasible subclass
+policy correspondence Fsub
+i (π−i) .={π i ∈ P sub
+i | ∀s∈ S,π i(s)∈ X i(s,π −i(s))}, for any
+Psub ⊆ P markov. Of particular interest is Fmarkov
+i (π−i) itself, obtained when Psub =P markov.
+We also define the feasible policy profile correspondenceF(π) .=×i∈[n] Fi(π−i) and the feasible
+subclass policy profile correspondenceF sub(π) .=×i∈[n] Fsub
+i (π−i), for anyP sub ⊆ P markov.
+Given a policy profile π∈ P and a history h∈ H τ , we denote thediscounted history distributions
+νπ,τ
+s and νπ,τ
+µ that originates at state s and given initial state distribution µ, respectively. Next,
+we define the set of all realizable trajectories of length τ under policy π as Hπ,τ
+µ
+.= supp(ν π,τ
+µ ).
+Moreover, given a policy profile π∈ P , we denote thestate-value function vπ :S →R n
+as vπ(s) .=E H∼ν
+π
+s
+P∞
+t=0 r(S(t), A(t))
+
+and theaction-value function qπ :S × A →R n as
+qπ(s,a) .=r(s,a) +E S′∼p(S ′|s,a) [vπ(S′)]. Finally, we define thediscounted state-visitation
+distribution δπ
+µ (s) .=P∞
+τ=0
+R
+h∈H
+π,τ
+µ :s(τ)=s νπ,τ
+µ (h) and the(expected) payoffof policy profile π
+asu(π) .= ES∼µ [vπ(S)] = ES∼δ
+π
+µ
+[r(S ,π(S))].
+Solution Concepts and ExistenceHaving defined our game model, we now define two natural
+solution concepts, and establish their existence. The first applies the usual notion of Nash equilibrium
+(1950b) to MPGs. The second is based on the notion of subgame-perfect equilibrium in extensive-
+form games, a strengthening of Nash equilibrium with the additional requirement that an equilibrium
+be Nash not just at the start of the game, but at all states encountered during play.
+An ε-generalized Markov perfect equilibrium ( ε-GMPE) π∗ ∈ F markov(π∗) is a Markov policy
+profile s.t. for all states s∈ S and players i∈[n] , vπ∗
+i (s)≥max πi∈Fi(π∗
+−i) v
+(πi,π∗
+−i)
+i (s)−ε . An
+ε-generalized Nash equilibrium (ε-GNE) π∗ ∈ F(π ∗) is a policy profile s.t. for all states s∈ S and
+players i∈[n] , ui(π∗)≥max πi∈Fi(π∗
+−i) ui(πi,π ∗
+−i)−ε . We call a 0-GMPE (0-GNE) simply a
+GMPE (GNE). As GMPE is a stronger notion than GNE, everyε-GMPE is anε-GNE.
+To establish existence of GMPE, we introduce two assumptions: the first is the standard convexity and
+continuity assumption (see Assumption 2 in Appendix D.1); the second, introduced as Condition 1 in
+Bhandari & Russo (2019), ensures that the policy class under consideration (e.g., Psub ⊆ P markov)
+is expressive enough to include best responses (see Assumption 3 in Appendix D.1).
+Theorem 2.1.If M is an MPG for which Assumption 2 holds, and Psub ⊆ P markov is a subspace
+of Markov policy profiles that satisfies Assumption 3, then there exists a GMPEπ∗ ∈ P sub ofM.
+Equilibrium ComputationOur approach to computing a GMPE in a MPG M is to minimize a
+merit functionassociated with M, i.e., a function whose minima coincide with the pseudo-game’s
+GMPE. Our choice of merit function, a common one in game theory, isexploitabilityi.e., the sum of
+the players’ maximal unilateral payoff deviations, denotedφ(π) for policy π∈ P . Exploitability,
+3
+
+===== PAGE 4 =====
+
+Published as a conference paper at ICLR 2026
+however, is a merit function for GNE,notGMPE;state exploitabilityat all states s∈ S is a merit
+function for GMPE. Nevertheless, as we show in the sequel, for a large class of MPGs, namely
+those with a bounded best-response mismatch coefficient, the set of Markov policies that minimize
+exploitability alone equals the set of GMPE, making our approach a sensible one.
+We are not out of the woods yet, however, as exploitability is non-convex in general, even in one-shot
+finite games (Nash, 1950a), GNE computation is PPAD-hard, as NE computation is PPAD-hard
+(Chen et al., 2009; Daskalakis et al., 2009) and MPGs generalize one-shot games. Accordingly, we
+instead set our sights on computing astationary pointof the exploitability, i.e., a policy profile π∗ ∈
+Fmarkov(π∗) s.t. for any other policy π∈ F markov(π∗), it holds thatminh∈Dφ(π ∗)⟨h,π ∗ −π⟩ ≤0 ,
+where Dφ(π) denotes the subdifferential of φ at π. Under suitable assumptions, such a point satisfies
+the necessary conditions of a GMPE.
+In this paper, we study MPGs with possibly continuous state and action spaces. As such, we can only
+hope to compute anapproximatestationary point of exploitability in finite time. Defining a notion of
+approximate stationarity for exploitability is, however, a challenge.
+Given an approximation parameter ε≥0 , a natural definition of an ε-stationary point might be
+a policy profile π∗ ∈ F markov(π∗) s.t. for any other policy π∈ F markov(π∗), it holds that
+minh∈Dφ(π ∗)⟨h,π ∗ −π⟩ ≤ε . Exploitability is not necessarily Lipschitz-smooth, however, so
+in general it may not be possible to compute an ε-stationary point in poly(1/ε) evaluations of the
+(sub)gradient of the exploitability.
+To address this challenge, a common approach in the optimization literature (see, for instance
+Definition 19 of Liu et al. (2021)) is to consider an alternative definition known as(ε, δ)-stationarity.
+Given ε, δ≥0 , an (ε, δ)-stationary point of exploitability is a policy profile π∗ ∈ F markov(π∗)
+for which there exists a δ-close policy π† ∈ P with
+π† −π ∗ ≤δ s.t. for any other policy
+π∈ F markov(π†), it holds that minh∈Dφ(π †)⟨h,π † −π⟩ ≤ε . The exploitability minimization
+method we introduce can indeed compute such an approximate stationary point in polynomial time:
+i.e., a point in the neighborhood of an approximate stationary point of exploitability. Furthermore,
+asymptotically, our method is guaranteed to converge to an exact stationary point of exploitability.
+Exploitability MinimizationGiven an MPG M and two policy profiles π,π ′ ∈ P , we define the
+state cumulative regretat state s∈ S as ψ(s,π,π ′) =P
+i∈[n]
+h
+v
+(π′
+i,π−i)
+i (s)−v π
+i (s)
+i
+; theexpected
+cumulative regretfor an arbitrary state distribution υ∈∆(S) as ψ(υ,π,π ′) = ES∼υ [ψ(S ,π,π ′)];
+and thecumulative regretas Ψ(π,π ′) =ψ(µ,π,π ′). Additionally, for a policy profile π, we define
+thestate exploitabilityat state s∈ S as ϕ(s,π) = P
+i∈[n] maxπ′
+i∈Fmarkov
+i (π−i) v
+(π′
+i,π−i)
+i (s)−
+vπ
+i (s); theexpected state exploitabilityfor an arbitrary state distribution υ∈∆(S) as ϕ(υ,π) =
+ES∼υ [ϕ(S ,π)] ; and the (global)exploitabilityas φ(π) =P
+i∈[n] maxπ′
+i∈Fmarkov
+i (π−i) ui(π′
+i,π −i).
+With these definitions in hand, we can reformulate the problem of computing a GMPE as the quasi-
+minimization problem of minimizing state exploitability, i.e., minπ∈F markov(π) ϕ(s,π) , at all states
+s∈ Ssimultaneously. We can also compute a GNE and exploitability, analogously.
+Lemma 1.Given an MPG M, a Markov policy profileπ∗ ∈ F markov(π∗) is a GMPE iffϕ(s,π ∗) =
+0, for all statess∈ S. Similarly, a policy profileπ ∗ ∈ F(π ∗)is an GNE iffφ(π ∗) = 0.
+This straightforward reformulation of GMPE (resp. GNE) in terms of state exploitability (resp.
+exploitability) does not immediately lend itself to computation, as exploitability minimization is
+non-trivial, because exploitability is neither convex nor differentiable in general. Following (Goktas &
+Greenwald, 2022), we can reformulate these problems yet again, this time as coupled quasi-min-max
+optimization problems (Wald, 1945). We proceed to do so now; however, we restrict our attention
+to exploitability, and hence GNE, knowing that we will later show that minimizing exploitability
+suffices to minimize state exploitability, and thereby find GMPE.
+Observation 1.Given an MPGM,min π∈F(π) φ(π) = min π∈F(π) maxπ′∈Fmarkov(π) Ψ(π,π ′).
+While the above observation makes progress towards our goal of reformulating exploitability mini-
+mization in a tractable manner, the problem remains challenging to solve for two reasons: first, a
+fixed point computation is required to solve the outer player’s minimization problem; second, the
+4
+
+===== PAGE 5 =====
+
+Published as a conference paper at ICLR 2026
+inner player’s policy space depends on the choice of outer policy. We overcome these difficulties by
+choosing suitable policy parameterizations.
+Policy ParameterizationIn a coupled min-max optimization problem, any solution to the inner
+player’s maximization problem is implicitly parameterized by the outer player’s decision. We
+restructure the jointly feasible Markov policy class to represent this dependence explicitly.
+Define the class ofdependent policies R .={ρ:S × A → A | ∀(s,a)∈ S × A,ρ(s,a)∈
+X(s,a)}= ×i∈[n]{ρi :S × A i → A −i | ∀(s,a −i)∈ S × A −i,ρ i(s,a −i)∈ X i(s,a −i)}. With
+this definition in hand we arrive at anuncoupledquasi-min-max optimization problem:
+Lemma 2.Given an MPGM,
+minπ∈F(π) maxπ′∈Fmarkov(π) Ψ(π,π ′) = minπ∈F(π) maxρ∈R Ψ(π,ρ(·,π(·))).
+It can be expensive to represent the aforementioned dependence in policies explicitly. This
+situation can be naturally rectified, however, by a suitable policy parameterization. A suit-
+able policy parameterization can also allow us to represent the set of fixed points π∈ P s.t.
+π∈ F markov(π) more efficiently in practice (Goktas et al., 2023a). Define aparameterization
+scheme (π,ρ,R Ω,R Σ) as comprising an unconstrained parameter space RΩ and parametric policy
+profile function π:S ×R Ω → A for the outer player, and an unconstrained parameter space RΣ
+and parametric policy profile function ρ:S × A ×R Σ → A for the inner player. Given such a
+scheme, we restrict the players’ policies to be parameterized: i.e., the outer player’s space of policies
+P RΩ
+={π:S ×R Ω → A |ω∈R Ω} ⊆ P markov, while the inner player’s space of policies
+RRΣ
+={ρ:S × A ×R Σ → A |σ∈R Σ}.4
+We further impose following assumptions on the parameterization scheme so that it specifies the two
+structural properties: (1) it enforces the fixed-point feasibility condition for the outer player’s policy,
+and (2) it explicitly encodes the dependence of the inner player’s policy on the outer player’s through
+the dependent-policy architecture (i.e.,ρtakesπ(s)as input). 5
+Assumption 1(Parameterization for Min-Max Optimization).Given an MPG M together with a
+parameterization scheme (π,ρ,R Ω,R Σ), assume 1. fixing ω∈R Ω, π(s;ω)∈ X(s,π(s;ω)) , for
+alls∈ S; and 2. fixingσ∈R Σ,ρ(s,a;σ)∈ X(s,a), for all(s,a)∈ S × A.
+Under such a parameterization, we can express state exploitability minimization as the following
+min–max optimization problem:min ω∈RΩ maxσ∈RΣ Ψ(ω,σ) .= Ψ(π(·;ω),ρ(·,π(·;ω);σ)).
+In summary, by choosing a suitable parameterization scheme, we resolve the two challenges high-
+lighted in Observation 1. First, the unconstrained parameter space facilitates an efficient representation
+of the outer player’s policy space, i.e., the set of fixed points {π∈ P markov |π∈ F markov(π)}.
+Second, the parameterization provides an explicit representation of the class of dependent policies,
+thereby eliminating the dependence of the inner player’s policy space on the outer player’s policy.
+Now, given an unconstrained parameter space, we are able to simplify our definition of (ε, δ)-
+stationary point of exploitability, namely, a policy parameter ω∗ ∈R Ω for which there exists a
+δ-close policy parameterω † ∈R Ω with
+ω∗ −ω † ≤δs.t.min h∈Dφ(ω †) ∥h∥ ≤ε.
+State Exploitability MinimizationReturning to our objective, namelystateexploitability mini-
+mization, we now turn our attention to obtaining a tractable characterization of this goal. Specifically,
+we prove two lemmas, which together establish that it suffices to minimize exploitability, rather than
+state exploitability, as any policy profile that is a stationary point of exploitability is also a stationary
+point of state exploitability across all states simultaneously, under suitable assumptions.
+Our first lemma (Lemma 4, Appendix D.1) states that a stationary point of exploitability is almost
+surely also a stationary point of state exploitability at all states. Our second lemma (Lemma 5,
+Appendix D.1) upper bounds gradient of state exploitability in terms of gradient of exploitability,
+4Using these parameterizations, we redefine vω .=v π(·;ω) , qω .=q π(·;ω) , u(ω) =u(π(·;ω)) , and
+ν
+ω
+µ =ν
+π(·;ω)
+µ ; and vσ(ω) .=v ρ(·,π(·;ω);σ) ; qσ(ω) .=q ρ(·,π(·;ω);σ) ; u(σ(ω)) =u(ρ(·,π(·;ω);σ)) ;
+ν
+σ(ω)
+µ =ν
+ρ(·,π(·;ω);σ)
+µ ; and so on.
+5In Lemma 3 (Appendix D.1), we showed that such parameterization is guaranteed to exist for a large class
+of Markov pseudo-games, i.e., any Markov pseudo games with a DAG dependency structure, and this class
+includes any Exchange Economy Markov Pseudo-Game.
+5
+
+===== PAGE 6 =====
+
+Published as a conference paper at ICLR 2026
+when the best-response mismatch coefficient is bounded. GivenM with initial state distributionµ and
+alternative state distribution υ∈∆(S) , and letting Φi(π−i) .= arg maxπ′
+i∈Fmarkov
+i (π−i) ui(π′
+i,π −i)
+denote the set of best response policies for player i when the other players play policy profile
+π−i, we define thebest-response mismatch coefficientfor policy profile π as Cbr(π, µ, υ) .=
+maxi∈[n] maxπ′
+i∈Φi(π−i) (1/1−γ)2 ∥δ
+(π′
+i ,π−i)
+υ /µ∥∞∥δ
+π
+υ /µ∥∞.
+Algorithm and ConvergenceNext, we present our algorithm for computing an approximate
+stationary point of exploitability, and thus state exploitability. The algorithm we use is two time-scale
+stochastic simultaneous gradient descent-ascent (TTSSGDA)(Appendix D.1, Algorithm 1), first
+analyzed by (Lin et al., 2020; Daskalakis et al., 2020), which, for polynomial-time convergence,
+typically requires that the objective be Lipschitz smooth in both decision variables and gradient
+dominated in the inner one. We thus impose regularity assumptions to ensure these conditions.
+In particular, Ψ(ω,σ) being Lipschitz smooth in (ω,σ) is ensured by the assumption that policy
+parameterization, reward function, and transition function are all twice continuously differentiable
+(Assumption 4); while Ψ(ω,σ) being gradient dominated in σ is ensured by assumption that
+parametrized policy classes are closed under policy improvement, and each player’s action value
+function is concave inσ(Assumption 5).
+As the gradient of cumulative regret involves an expectation over histories, we assume that we can
+simulate trajectories of play h∼ν π
+µ according to the history distribution νπ
+µ , for any policy profile
+π, and that doing so provides both value and gradient information for the rewards and transition
+probabilities along simulated trajectories. That is, we rely on a differentiable game simulator (Suh
+et al., 2022), meaning a stochastic first-order oracle that returns the gradients of the rewards and
+transition probabilities, which we query to estimate deviation payoffs and cumulative regrets.
+Under this assumption, we estimate these values using realized trajectories from the history dis-
+tribution hω ∼ν ω
+µ induced by the outer player’s policy, and the deviation history distribution
+hσ ∼×i∈[n] ν
+(σi(ω−i),ω−i)
+µ induced by the inner player’s policy.6
+Our main theorem requires one final definition: theequilibrium distribution mismatch coefficient
+∥∂δ
+π∗
+µ /∂µ∥∞, defined as the Radon-Nikodym derivative of the state-visitation distribution of the
+GNE π∗ w.r.t. the initial state distribution µ. This coefficient, which measures the inherent difficulty
+of visiting states under the equilibrium policy π∗ without knowing π∗ is closely related to other
+distribution mismatch coefficients used to analyze policy gradient methods (Agarwal et al., 2020).
+We now state our main theorem, namely that, under the assumptions outlined above7, Algorithm 1
+computes values for the policy parameters that nearly satisfy the necessary conditions for a GMPE in
+polynomially many gradient steps, or equivalently, calls to the differentiable simulator.
+Theorem 2.2.Given an MPG M and a parameterization scheme (π,ρ,R Ω,R Σ) satisfying As-
+sumption 1, assume Assumptions 2, 4, and 5 hold. For any δ >0 , set ε=δ∥C br(·, µ,·)∥ −1
+∞ . If
+Algorithm 1 is run with inputs that satisfy ηω , ησ ≍poly(ε,∥ ∂δ
+π∗
+µ /∂µ∥∞, 1
+1−γ , ℓ−1
+∇Ψ , ℓ−1
+Ψ ), then
+there exists T∈poly
+
+ε−1,(1−γ) −1,∥ ∂δ
+π∗
+µ /∂µ∥∞, ℓ∇Ψ , ℓΨ,diam(R Ω ×R Σ), η−1
+ω
+
+and k≤T
+s.t. ω(T)
+best =ω (k) is an (ε, ε/2ℓΨ)-stationary point of exploitability, i.e., there exists ω∗ ∈R Ω s.t.ω(T)
+best −ω ∗
+ ≤ ε/2ℓΨ and minh∈Dφ(ω ∗) ∥h∥ ≤ε . And, for any distribution υ∈∆(S) , if ϕ(υ,·)
+6More specifically, for all policies π∈ P markov and histories h∈ H τ , thepayoff estimatorfor
+player i∈[n] is given by bui(π;h) .= Pτ−1
+t=0 µ(s(0))ri(s(t),π ′(s(t)))Qt−1
+k=0 γkp(s(k+1) |s (k),(s (k))).
+Moreover, for all ω∈R Ω, σ∈R Σ, hω ∼ν
+ω
+µ , and hσ = (h
+σ
+1 ,· · ·,h
+σ
+n )∼ ×i∈[n] ν
+(σi(ω−i),ωi)
+µ ,
+thecumulative regret estimatoris given by bΨ(ω,σ;h ω ,h σ) .= P
+i∈[n] bui(ρi(·,π −i(·;ω);σ),π −i(·
+,ω);h
+σ
+i )−bui(π(·;ω);h ω), while thecumulative regret gradient estimatoris given by bG(ω,σ;h ω ,h σ) .=
+(∇ωbΨ(ω,σ;h ω ,h σ),∇ σbΨ(ω,σ;h ω ,h σ)).
+7The Lipschitz smoothness and bounded mismatch assumptions are imposed to obtain polynomial-time
+convergence guarantees and are standard in modern analyses of policy-gradient methods. They should be viewed
+as learning-theoretic stability conditions rather than economic restrictions; empirically, our method performs
+well even in settings with non-smooth primitives (e.g., Leontief utilities), where neural parameterizations provide
+effective smooth approximations and practical exploration reduces state-distribution mismatch.
+6
+
+===== PAGE 7 =====
+
+Published as a conference paper at ICLR 2026
+is differentiable at ω∗, then
+∇ω φ(υ,ω ∗)
+ ≤δ , i.e., ω(T)
+best is an (ε, δ)-stationary point of expected
+state exploitabilityϕ(υ,·).
+In other words, by running Algorithm 1 onM, we compute a policy profileω(T)
+best in the neighborhood
+of ω∗, an approximate stationary point of exploitability. By Lemma 5, ω∗ is also an approximate
+stationary point of state exploitability at all states in M simultaneously, and therefore approximately
+satisfies the necessary conditions of a GMPE. Therefore, Algorithm 1 converges to a point ω(T)
+best in
+the neighborhood of a point ω∗ that approximately satisfies the necessary conditions of an GMPE.
+While arguably a relatively weak theoretical conclusion, our experiments demonstrate that in practice
+our method succeeds at approximating GMPEs in exchange economy MPGs. Moreover, in the limit,
+Algorithm 1 converges to a point that exactly satisfies the necessary conditions of an GMPE.
+3 INCOMPLETEMARKOVECONOMIES
+Having developed a mathematical formalism for MPGs, along with a proof of existence of GMPE as
+well as an algorithm that computes them, we now move on to our main agenda, namely modeling
+incomplete stochastic economies in this formalism. We establish the first proof, to our knowledge, of
+the existence of recursive competitive equilibria in standard incomplete stochastic economies, and we
+provide a polynomial-time algorithm for approximating them.
+Infinite Horizon Markov Exchange EconomiesClassic Arrow–Debreu economies provide the
+static foundation for our framework; full details appear in Appendix C.2. Building on these static
+models, we introduce our infinite-horizon model.
+Aninfinite horizon Markov exchange economy (MEE) I .= (n, m, l, d,S,X,Y,E,T,r, γ, p,R, µ) ,
+comprises n∈N consumers who, over an infinite discrete time horizon t= 0,1,2, . . . , repeatedly
+encounter the opportunity to buy a consumption of m∈N commodities from a space Xi ⊂R m
+of consumptions and a portfolio of l∈N assets from a space Yi ⊂R l of asset portfolios (or
+investments), where yik ≥0 denotes units of asset k bought (long) by consumer i, while yik <0
+denotes units that are sold (short). Assets are assumed to beshort-lived(Magill & Quinzii, 1994),
+meaning that any asset purchased at time t pays its dividends in the subsequent time period t+ 1, and
+then expires. The consumers’ collective decisions lead them through thestate spaceS .=O ×(E ×T) ,
+which comprises aworld state space O and aspot market space E × T , the product of the consumers’
+endowment and type spaces. The spot market space is a collection ofspot markets, each one a static
+exchange market(E,Θ)∈ E × T ⊆R m ×R d.
+Eachasset k∈[l] is ageneralized Arrow security, i.e., a divisible contract that transfers to its owner
+a quantity of the jth commodity at any world state o∈ O determined by a matrix of asset returns
+Ro
+.=
+ 
+ro1 , . . . ,rol
+T
+∈R l×m s.t. rokj ∈R denotes the quantity of commodity j transferred at
+world state o for one unit of asset k. The collection of asset returns across all world states is given by
+R .={R o }o∈O . Assets allow consumers to insure themselves against future realizations of the spot
+market (i.e., endowments and types), by allowing them to transfer wealth across world states.
+The economy starts at time period t= 0 in aninitial state S(0) ∼µ determined by an initial
+state distribution µ∈∆(S) . At each time step t= 0,1,2, . . . , the state of the economy is s(t) .=
+(o(t),E (t),Θ (t))∈ S . Each consumer i∈[n] , observes the world state o(t) ∈ O , and participates
+in a spot market (E(t),Θ (t)), where it purchasesa consumption x(t)
+i ∈ X i atcommodity prices
+p(t) ∈∆ m, and anasset market Y= ×i∈[n] Yi by which it invests in anasset portfolio y(t)
+i ∈ Y i at
+assets prices q(t) ∈R l. Every consumer is constrained to buy a consumption x(t)
+i ∈ X i and invest
+in an asset portfolio y(t)
+i ∈ Y i with a total cost weakly less than the value of its current endowment
+e(t)
+i ∈ E i. Formally, the set of consumptions and investment portfolios that a consumer i can afford
+with its current endowment e(t)
+i ∈ E i at current commodity prices p(t) ∈∆ m and current asset
+prices q(t) ∈R l, i.e., itsbudget set Bi(e(t)
+i ,p (t),q (t)), is determined by itsbudget correspondence
+Bi(ei,p,q) .={(x i,y i)∈ X i × Yi |x i ·p+y i ·q≤e i ·p}.
+After the consumers make their consumption and investment decisions, they each receivereward
+ri(x(t)
+i ;θ (t)
+i ) as a function of their consumption and type, and then the economy either collapses
+with probability 1−γ , or survives to see another day with probability γ, where γ∈(0,1) is called
+7
+
+===== PAGE 8 =====
+
+Published as a conference paper at ICLR 2026
+thediscount rate. If the economy survives, then a new state is realized, namely (O′, E′,Θ ′)∼p(· |
+s(t),Y (t)), according to atransition probability function p:S × S × Y →[0,1] that depends on
+the consumers’ investment portfolio profileY (t) .= (y(t)
+1 , . . . ,y(t)
+n )T ∈ Y , after which the economy
+transitions to a new state S(t+1) .= (O′, E′ +Y (t)RO′,Θ ′), where the consumers’ new endowments
+depends on their returnsY (t)RO′ ∈R n×m on their investments.
+Ahistory h= ((s (t),X (t),Y (t),p (t),q (t))τ−1
+t=0 ,s (τ))∈ H τ is a sequence of tuples comprising
+states, consumption profiles, investment profiles, commodity price, and asset prices. Overloading
+notation, we define thehistory space H .=S∞
+τ=0 Hτ , and thenconsumption,investment,commodity
+priceandasset price policiesas mappings xi :H → X i, yi :H → Y i, p:H →∆ m, and
+q:H →R l from histories to consumptions, investments, commodity prices, and asset prices,
+respectively, s.t. (xi,y i)(h) is the consumption-investment decision of consumer i∈[n] , and
+(p,q)(h) are commodity and asset prices, both at history h∈ H . Aconsumption policy profile
+(resp.investment policy profile) X(h) .= (x1, . . . ,xn)(h)T (resp. Y(h) .= (y1, . . . ,yn)(h)T ) is
+a collection of consumption (resp. investment) policies for all consumers. A consumption policy
+xi :S → X i isMarkovif it depends only on the last state of the history, i.e., xi(h) =x i(s(τ)), for
+all histories h∈ H τ of all lengths τ∈N . An analogous definition extends to investment, commodity
+price, and asset price policies.
+Given π .= (X,Y,p,q) and a history h∈ H τ , we denote thediscounted history distribution
+assuming initial state distribution µ by νπ,τ
+µ . Overloading notation, we define the set of all realizable
+trajectoriesH π,τ of lengthτunder policy profileπasH π,τ .= supp(νπ,τ
+µ ).
+Solution Concepts and ExistenceAnoutcome (X,Y,p,q) :H → X × Y ×∆ m ×R l of
+an infinite horizon MEE is a tuple consisting of a commodity prices policy, an asset prices policy,
+a consumption policy profile, and an investment policy profile. An outcome isMarkovif all its
+constituent policies are Markov.
+While Radner equilibrium is the canonical solution concept for finite-horizon stochastic economies,
+its history dependence becomes infinite-dimensional in infinite-horizon settings, rendering equilibria
+analytically and computationally intractable. Following standard practice in macroeconomics (e.g.,
+Stokey et al. (1989); Prescott & Mehra (1980)), we restrict our attention to Markov outcomes.
+Given a Markov consumption and investment profile (X,Y) , theconsumption state-
+value function v(X,Y,p,q)
+i :S →R for consumer i is defined as v(X,Y,p,q)
+i (s) .=
+EH∼ν (X,Y,p,q)
+s
+P∞
+t=0 γtri
+ 
+xi(s(t)); Θ(t)
+. A Markov outcome (X ∗,Y ∗,p ∗,q ∗) isperfectfor i
+if i maximizes its consumption state-value function over all affordable consumption and investment
+policies, i.e.,(x ∗
+i ,y ∗
+i )∈arg max (xi,yi):S→X i×Yi:∀s∈S,
+(xi,yi)(s)∈B i(ei,p∗(s),q ∗(s))
+n
+v
+(xi,x∗
+−i,yi,y∗
+−i,p∗,q∗)
+i (s)
+o
+∀s∈ S.
+A Markov consumption policy X is said to befeasibleiff for all time horizons τ∈N and state
+s(τ) ,P
+i∈[n] xi(s(τ))− P
+i∈[n] e(τ)
+i ≤0 m, where e(τ)
+i ∈ E i is consumer i’s endowment at state
+s(τ) . Similarly, an investment policy isfeasibleif P
+i∈[n] yi(s(τ))≤0 l. If all the consumption and
+investment policies associated with an outcome are feasible, we say the outcome isfeasibleas well.
+A Markov outcome (X,Y,p,q) is said to satisfyWalras’ lawiff for all time horizons τ∈N and
+state s(τ) ∈ S , p(s(t))·
+P
+i∈[n] xi(s(t))− P
+i∈[n] e(τ)
+i
+
++q(s (τ))·
+P
+i∈[n] yi(s(τ))
+
+= 0, where,
+as above,e (τ)
+i ∈ E i is consumeri’s endowment at states (τ) .
+A refinement of Radner equilibrium in the infinite horizon setting is recursive Radner equilibrium.
+Definition 1(Recursive Radner Equilibrium).Arecursive Radner (or Walrasian or competitive)
+equilibrium (RRE)(Mehra & Prescott, 1977; Prescott & Mehra, 1980) of an infinite horizon MEEI is
+a Markov outcome (X ∗,Y ∗,p ∗,q ∗) that is 1. Markov perfect, for all consumers i∈[n] ; 2. feasible;
+and 3. satisfies Walras’ law.
+We establish the existence of RRE in infinite horizon MEEs under standard economic assumptions:
+convexity, boundedness, no-satiation (see, for example, Geanakoplos (1990). To do so, we first
+associate anexchange economy MPGMwith a given infinite horizon MEEI.
+8
+
+===== PAGE 9 =====
+
+Published as a conference paper at ICLR 2026
+Definition 2(Exchange Economy Markov Pseudo-Game).Let I be an infinite horizon MEE.
+The correspondingexchange economy MPG M= (n+ 1, m+l,S, ×i∈[n](Xi × Y i)×(P ×
+Q),B ′, r′, p′, γ′, µ′)is defined as
+•Then+ 1players comprisenconsumers, players1, . . . , n, and one auctioneer, playern+ 1.
+•The set of statesS=O × E × T. At each states= (o,E,Θ)∈ S,
+– each consumer i∈[n] chooses an action ai = (x i,y i)∈ B ′
+i
+ 
+s,a −i
+
+⊆ X i × Y i
+from a set of feasible actions B′
+i(s,a −i) =B i(ei,a n+1)∩ {(x i,y i)| P
+i∈[n] xi ≤P
+i∈[n] ei,P
+i∈[n] yi ≤0 m,(X,Y)∈ X × Y} and receives rewardr′
+i(s,a) .=r i(xi;θ i);
+– the auctioneer n+ 1 chooses an action an+1 = (p,q)∈ B ′
+n+1
+
+s,a −(n+1)
+ .=P × Q where
+P .= ∆m and Q= [0,max E∈E
+P
+i∈[n]
+P
+j∈[m] eij]l, and receives reward r′
+n+1(s,a) .=
+p·
+P
+i∈[n] xi −P
+i∈[n] ei
+
++q·
+P
+i∈[n] yi
+
+.
+•The transition probability function is defined asp ′(s′ |s,a) .=p(s ′ |s,Y).
+•The discount rateγ ′ =γand the initial state distributionµ ′ =µ.
+Our existence proof reformulates the set of RRE of any infinite horizon MEE as the set of GMPE of
+the exchange economy MPG.
+Theorem 3.1.Consider an infinite horizon MEE I. Under Assumption 6, the set of RRE of I is
+equal to the set of GMPE of the associated exchange economy MPGM.
+We can define the exploitability (resp. expected state exploitability) of any infinite horizon MEEI
+satisfying Assumption 6 as the exploitability (resp. expected state exploitability) of its associated
+exchange economy MPG M. By Theorem 3.1, an outcome that minimizes the exploitability of the
+economy I is a Radner equilibrium (RE), while an outcome that minimizes state exploitability at all
+states simultaneously is an RRE. The following corollary now follows from Theorem 2.1.
+Corollary 1.Under Assumption 6, the set of RRE of an infinite horizon MEE is non-empty.
+Equilibrium ComputationSince an RRE is infinite-dimensional when the state space is continuous,
+its computation is FNP-hard (Murty & Kabadi, 1987). As such, it is generally believed that the
+best we can hope to find in polynomial time is a solution that approximately satisfies the necessary
+conditions of an RRE. Since the set of RRE of any infinite horizon MEE I is equal to the set of
+GMPE of the associated exchange economy MPG M (Theorem 3.1), we can apply Theorem 2.2 to
+compute a policy profile with the following computational complexity guarantees for Algorithm 1,
+when run on the exchange economy MPG associated with an infinite horizon MEE.
+Theorem 3.2.Given an infinite horizon MEE I for which Assumption 6 holds, and the associated
+exchange economy MPG M. If (π,ρ,R Ω,R Σ) is a parametrization scheme for M such that
+Assumptions 4 and 5 hold, then the convergence results in Theorem 2.2 hold, meaning Algorithm 1
+converges to a point in the neighborhood of a point that approximately satisfies the necessary
+conditions of a GMPE in M, which is likewise a point that approximately satisfies the necessary
+conditions of an RRE of I. Moreover, beyond its finite-time guarantees, in the limit, Algorithm 1
+converges to a point that satisfies these conditions exactly.
+4 EXPERIMENTS
+Given an infinite horizon MEE I, we associate with it an exchange economy MPG M, and we
+then construct a deep learning network to solve M. To do so, we assume a parametrization scheme
+(π,ρ,R Ω,R Σ), where the parametric policy profiles (π,ρ) are represented by neural networks with
+(RΩ,R Σ) as the corresponding network parameter spaces. Computing an RRE via Algorithm 1 can
+then be seen as the result of training a generative adversarial neural network (Goodfellow et al., 2014;
+Goktas et al., 2023a), where π (resp. ρ) is the output of the generator (resp. adversarial) network.
+We call such a neural representation agenerative adversarial policy network (GAPNet).
+Convergence in Base EconomiesFollowing our proposed approach, we built a GAPNet to ap-
+proximate an RRE in two types of infinite-horizon MEEs: the first with deterministic transitions,
+and the second with stochastic. In each, we experimented with three randomly sampled economies
+9
+
+===== PAGE 10 =====
+
+Published as a conference paper at ICLR 2026
+with 10 consumers, 10 commodities, 1 asset, 5 world states. The consumers were characterized by
+three distinct classes of reward functions, linear, Cobb-Douglas, and Leontief, each of which imparts
+different smoothness properties on their state-value functions.8
+Figure 1: Economies with Stochastic Transitions.
+We compare our GAPNet results with a classic
+neural projection method (NPM), also known
+as deep equilibrium nets (Azinovic et al., 2022),
+which macroeconomists and others use to solve
+stochastic economies. This method seeks a pol-
+icy profile that minimizes the norm of the sys-
+tem of first-order necessary and sufficient con-
+ditions that characterize RRE (e.g., Fernández-
+Villaverde (2023)). We use the same network
+architecture for both methods, and select hyper-
+parameters for each through grid search. In all
+experiments, we evaluate the performance of the
+ensuing policy profiles using three metrics: total
+first-order violations, average Bellman errors,9
+and exploitability.
+Experiments in economies with deterministic
+transitions are presented in Section E. While
+NPM performs well under metrics it is designed
+to minimize, GAPNet performs well under all
+three metrics, highlighting its ability to approxi-
+mate the necessary conditions of an RRE. Moreover, stochasticity further hinders NPM’s performance
+(see Figure 1), while GAPNet successfully minimizes all three metrics across all economies.
+Economic Interpretation of Learned EquilibriaBeyond measuring convergence, it is also
+necessary to verify that the learned policies exhibit economically meaningful behavior. We thus
+analyze equilibrium consumption and investment patterns across different preference specifications
+and discount factors. The results illustrate that GAPNet recovers classical economic predictions
+across all settings. We include the results of these experiments in Appendix E.
+Utility specificationsUnder linear preferences, agents exhibit almost no asset demand and allocate
+roughly 97–98% of wealth to current consumption. Under Cobb-Douglas preferences, consumption
+shares fall to 88–90% and agents take positive asset positions, as Cobb-Douglas utilities are strictly
+quasi-concave and exhibit diminishing marginal utility in our experiments, motivating positive
+intertemporal smoothing. Under Leontief preferences, spending rises to nearly 99% of wealth and
+asset demand approaches zero. This is because Leontief utility is limited by the scarcest good,
+any reduction in present consumption is extremely costly. Agents therefore avoid intertemporal
+substitution and concentrate spending on bottleneck goods, leading to low investment. These patterns
+are consistent with well-known predictions from standard consumer theory and dynamic consumption-
+savings models under different curvature assumptions.
+Discount-rate effects.We also vary the discount factor γ in the Cobb-Douglas economy. As
+expected, impatient agents (small discount rate γ) devote nearly all wealth to current consumption,
+while more patient agents invest more heavily and smooth consumption intertemporally.
+Scalability to Larger EconomiesTo assess the scalability of our approach, we extend our ex-
+periments to substantially larger exchange economies: 20 consumers, 20 commodities, 5 assets,
+and 10 world states. This setting increases both the dimensionality of the joint action space and
+the complexity of the endogenous state transitions, making equilibrium computation significantly
+more challenging. Due to the higher variance introduced by larger economies, we observe slightly
+increased instability and greater sensitivity to learning-rate choices. Nevertheless, our extended exper-
+iments consistently show clear convergence toward near-zero exploitability (Figure 5, Appendix E),
+demonstrating that our approach remains effective even as the scale of the economy grows.
+8Our code can be found here.
+9The definitions of these two metrics can be found in Section E.1.
+10
+
+===== PAGE 11 =====
+
+Published as a conference paper at ICLR 2026
+ACKNOWLEDGMENTS
+This research was supported by the Office of Navel Research under grant N00014-24-1-2657 and
+the National Science Foundation under grant IIS2147187. Denizalp Goktas was supported by a JP
+Morgan Chase Fellowship (Award No. 008493). The authors also wish to thank anonymous reviewers
+for their helpful feedback.
+REFERENCES
+Daron Acemoglu.Introduction to modern economic growth. Princeton university press, 2008. 20
+Yves Achdou, Jiequn Han, Jean-Michel Lasry, Pierre-Louis Lions, and Benjamin Moll. Income and
+wealth distribution in macroeconomics: A continuous-time approach.The review of economic
+studies, 89(1):45–86, 2022. 20
+Alekh Agarwal, Sham M Kakade, Jason D Lee, and Gaurav Mahajan. Optimality and approximation
+with policy gradient methods in markov decision processes. InConference on Learning Theory,
+pp. 64–66. PMLR, 2020. 6
+S Rao Aiyagari. Uninsured idiosyncratic risk and aggregate saving.The Quarterly Journal of
+Economics, 109(3):659–684, 1994. 20
+Kenneth Arrow and Gerard Debreu. Existence of an equilibrium for a competitive economy.Econo-
+metrica: Journal of the Econometric Society, pp. 265–290, 1954a. 2, 22
+Kenneth J Arrow. An extension of the basic theorems of classical welfare economics. InProceedings
+of the second Berkeley symposium on mathematical statistics and probability, volume 2, pp.
+507–533. University of California Press, 1951. 22
+Kenneth J Arrow. Le role des valeurs boursieres pour la repartition la meilleure des risques, econome-
+trie, 41-47, english translation as the role of securities in the optimal allocation of risk-bearing.
+Review of Economic Studies, 31:91–96, 1964. 22, 23
+Kenneth J. Arrow and Gerard Debreu. Existence of an Equilibrium for a Competitive Economy.
+Econometrica, 22(3):265–290, 1954b. ISSN 0012-9682. doi: 10.2307/1907353. URL https:
+//www.jstor.org/stable/1907353. Publisher: [Wiley, Econometric Society]. 1
+Alp E Atakan. Stochastic convexity in dynamic programming.Economic Theory, 22:447–455, 2003a.
+35
+Alp E. Atakan. Stochastic convexity in dynamic programming.Economic Theory, 22(2):447–455,
+2003b. ISSN 09382259, 14320479. URL http://www.jstor.org/stable/25055693.
+18
+Adrien Auclert, Bence Bardóczy, Matthew Rognlie, and Ludwig Straub. Using the sequence-space
+jacobian to solve and estimate heterogeneous-agent models.Econometrica, 89(5):2375–2408,
+2021. 19, 21
+Marlon Azinovic, Luca Gaegauf, and Simon Scheidegger. Deep equilibrium nets.International
+Economic Review, 63(4):1471–1525, 2022. 10, 36
+Xiaohui Bei, Jugal Garg, and Martin Hoefer. Tatonnement for linear and gross substitutes markets.
+CoRR abs/1507.04925, 2015. 21
+Truman Bewley. A difficulty with the optimum quantity of money.Econometrica: Journal of the
+Econometric Society, pp. 1485–1504, 1983. 20
+Jalaj Bhandari and Daniel Russo. Global optimality guarantees for policy gradient methods.arXiv
+preprint arXiv:1906.01786, 2019. 3, 32
+Fischer Black and Myron Scholes. The pricing of options and corporate liabilities.Journal of political
+economy, 81(3):637–654, 1973. 23
+11
+
+===== PAGE 12 =====
+
+Published as a conference paper at ICLR 2026
+Olivier Jean Blanchard and Charles M Kahn. The solution of linear difference models under rational
+expectations.Econometrica: Journal of the Econometric Society, pp. 1305–1311, 1980. 21
+Mathieu Blondel, Quentin Berthet, Marco Cuturi, Roy Frostig, Stephan Hoyer, Felipe Llinares-López,
+Fabian Pedregosa, and Jean-Philippe Vert. Efficient and modular implicit differentiation.arXiv
+preprint arXiv:2105.15183, 2021. 40
+James Bradbury, Roy Frostig, Peter Hawkins, Matthew James Johnson, Chris Leary, Dougal
+Maclaurin, George Necula, Adam Paszke, Jake VanderPlas, Skye Wanderman-Milne, and
+Qiao Zhang. JAX: composable transformations of Python+NumPy programs, 2018. URL
+http://github.com/google/jax. 40
+Simina Brânzei, Nikhil Devanur, and Yuval Rabani. Proportional dynamics in exchange economies.
+InProceedings of the 22nd ACM Conference on Economics and Computation, pp. 180–201, 2021.
+21
+David Cass.Competitive equilibrium with incomplete financial markets. University of Pennsylvania,
+Center for Analytic Research in Economics and . . . , 1984. 19
+David Cass.On the" number" of equilibrium allocations with incomplete financial markets. University
+of Pennsylvania, Center for Analytic Research in Economics and . . . , 1985. 19
+Xi Chen and Xiaotie Deng. Settling the complexity of two-player nash equilibrium. In2006 47th
+Annual IEEE Symposium on Foundations of Computer Science (FOCS’06), pp. 261–272. IEEE,
+2006. 20
+Xi Chen, Xiaotie Deng, and Shang-Hua Teng. Settling the complexity of computing two-player nash
+equilibria.Journal of the ACM (JACM), 56(3):1–57, 2009. 4
+David Childers, Jesús Fernández-Villaverde, Jesse Perla, Christopher Rackauckas, and Peifan Wu.
+Differentiable state-space models and hamiltonian monte carlo estimation. Technical report,
+National Bureau of Economic Research, 2022. 21
+Lawrence J Christiano, Martin S Eichenbaum, and Mathias Trabandt. On dsge models.Journal of
+Economic Perspectives, 32(3):113–140, 2018. 20
+Richard Clarida, Jordi Gali, and Mark Gertler. Monetary policy rules and macroeconomic stability:
+evidence and some theory.The Quarterly journal of economics, 115(1):147–180, 2000. 20
+James Cloyne, Clodomiro Ferreira, and Paolo Surico. Monetary policy when households have debt:
+new evidence on the transmission mechanism.The Review of Economic Studies, 87(1):102–129,
+2020. 20
+Bruno Codenotti, Benton McCune, and Kasturi Varadarajan. Market equilibrium via the excess
+demand function. InProceedings of the thirty-seventh annual ACM symposium on Theory of
+computing, pp. 74–83, 2005. 21
+Bruno Codenotti, Amin Saberi, Kasturi Varadarajan, and Yinyu Ye. Leontief economies encode
+nonzero sum two-player games. InSODA, volume 6, pp. 659–667, 2006. 20
+John C Cox and Stephen A Ross. The valuation of options for alternative stochastic processes.
+Journal of financial economics, 3(1-2):145–166, 1976. 19
+John C Cox, Stephen A Ross, and Mark Rubinstein. Option pricing: A simplified approach.Journal
+of financial Economics, 7(3):229–263, 1979. 19
+John C Cox, Jonathan E Ingersoll Jr, and Stephen A Ross. An intertemporal general equilibrium
+model of asset prices.Econometrica: Journal of the Econometric Society, pp. 363–384, 1985. 19
+Michael Curry, Alexander Trott, Soham Phade, Yu Bai, and Stephan Zheng. Learning solutions in
+large economic networks using deep multi-agent reinforcement learning. 21
+Constantinos Daskalakis, Paul W Goldberg, and Christos H Papadimitriou. The complexity of
+computing a nash equilibrium.SIAM Journal on Computing, 39(1):195–259, 2009. 4, 20
+12
+
+===== PAGE 13 =====
+
+Published as a conference paper at ICLR 2026
+Constantinos Daskalakis, Dylan J Foster, and Noah Golowich. Independent policy gradient methods
+for competitive reinforcement learning.Advances in neural information processing systems, 33:
+5527–5540, 2020. 2, 6, 32
+Constantinos Daskalakis, Dylan J. Foster, and Noah Golowich. Independent Policy Gradient Methods
+for Competitive Reinforcement Learning, January 2021. URL http://arxiv.org/abs/
+2101.04233. arXiv:2101.04233 [cs]. 25
+Damek Davis, Dmitriy Drusvyatskiy, Kellie J MacPhee, and Courtney Paquette. Subgradient methods
+for sharp weakly convex functions.Journal of Optimization Theory and Applications, 179:962–982,
+2018. 32
+Gerard Debreu. The coefficient of resource utilization.Econometrica, 19(3):273–292, 1951. ISSN
+00129682, 14680262. URLhttp://www.jstor.org/stable/1906814. 22
+Gerard Debreu et al. Representation of a preference ordering by a numerical function.Decision
+processes, 3:159–165, 1954. 24
+Xiaotie Deng and Ye Du. The computation of approximate competitive equilibrium is ppad-hard.
+Information Processing Letters, 108(6):369–373, 2008. 20
+N. R. Devanur, C. H. Papadimitriou, A. Saberi, and V . V . Vazirani. Market equilibrium via a primal-
+dual-type algorithm. InThe 43rd Annual IEEE Symposium on Foundations of Computer Science,
+2002. Proceedings., pp. 389–395, 2002. doi: 10.1109/SFCS.2002.1181963. 20
+Peter Diamond. Income taxation with fixed hours of work.Journal of Public Economics, 13(1):
+101–110, 1980. 19
+Peter A. Diamond. The role of a stock market in a general equilibrium model with technological
+uncertainty.The American Economic Review, 57(4):759–776, 1967. ISSN 00028282. URL
+http://www.jstor.org/stable/1815367. 19, 23
+Steven Diamond and Stephen Boyd. CVXPY: A Python-embedded modeling language for convex
+optimization.Journal of Machine Learning Research, 17(83):1–5, 2016. 40
+Jacques H Dreze. Investment under private ownership: optimality, equilibrium and stability. InAllo-
+cation under Uncertainty: Equilibrium and Optimality: Proceedings from a Workshop sponsored
+by the International Economic Association, pp. 129–166. Springer, 1974. 23
+Darrell Duffie. Stochastic equilibria with incomplete financial markets.Journal of Economic Theory,
+41(2):405–416, 1987. 19
+Darrell Duffie and Wayne Shafer. Equilibrium in incomplete markets: I: A basic model of generic
+existence.Journal of Mathematical Economics, 14(3):285–300, 1985. 19
+Darrell Duffie and Wayne Shafer. Equilibrium in incomplete markets: Ii: Generic existence in
+stochastic economies.Journal of Mathematical Economics, 15(3):199–216, 1986. 19
+James Durbin and Siem Jan Koopman.Time series analysis by state space methods, volume 38. OUP
+Oxford, 2012. 21
+Maria Eskelinen. Monetary policy, agent heterogeneity and inequality: Insights from a three-agent
+new keynesian model. 2021. 20
+Ky Fan. Fixed-point and minimax theorems in locally convex topological linear spaces.Proceedings
+of the National Academy of Sciences of the United States of America, 38(2):121–126, 1952. ISSN
+0027-8424. 25, 26
+J. Fernández-Villaverde, J.F. Rubio-Ramírez, and F. Schorfheide. Chapter 9 - solution and estimation
+methods for dsge models. volume 2 ofHandbook of Macroeconomics, pp. 527–724. Elsevier, 2016.
+doi: https://doi.org/10.1016/bs.hesmac.2016.03.006. URL https://www.sciencedirect.
+com/science/article/pii/S1574004816000070. 19, 21
+13
+
+===== PAGE 14 =====
+
+Published as a conference paper at ICLR 2026
+Jesús Fernández-Villaverde.Computational Methods for Macroeconomics. University of Pennsylva-
+nia, 2023. URL https://www.sas.upenn.edu/~jesusfv/teaching.html. Lecture
+notes for one-year course on computational methods for economists. 1, 10, 24
+Anthony V Fiacco and Jerzy Kyparisis. Convexity and concavity properties of the optimal value
+function in parametric nonlinear programming.Journal of optimization theory and applications,
+48(1):95–126, 1986. 26
+Arlington M Fink. Equilibrium in a stochastic n-person game.Journal of science of the hiroshima
+university, series ai (mathematics), 28(1):89–93, 1964. 2
+Yuan Gao and Christian Kroer. First-order methods for large-scale market equilibrium com-
+putation. In Hugo Larochelle, Marc’Aurelio Ranzato, Raia Hadsell, Maria-Florina Balcan,
+and Hsuan-Tien Lin (eds.),Advances in Neural Information Processing Systems 33: Annual
+Conference on Neural Information Processing Systems 2020, NeurIPS 2020, December 6-12,
+2020, virtual, 2020. URL https://proceedings.neurips.cc/paper/2020/hash/
+f75526659f31040afeb61cb7133e4e6d-Abstract.html. 20
+Rahul Garg and Sanjiv Kapoor. Auction algorithms for market equilibrium. InProceedings of the
+thirty-sixth annual ACM symposium on Theory of computing, pp. 511–518, 2004. 21
+John Geanakoplos. An introduction to general equilibrium with incomplete asset markets.Journal of
+mathematical economics, 19(1-2):1–38, 1990. 8, 19, 22, 23
+John D Geanakoplos and Herakles M Polemarchakis. Walrasian indeterminacy and keynesian
+macroeconomics.The Review of Economic Studies, 53(5):755–779, 1986. 19
+Denizalp Goktas and Amy Greenwald. Exploitability minimization in games and beyond. InAdvances
+in Neural Information Processing Systems, 2022. 4
+Denizalp Goktas, David C Parkes, Ian Gemp, Luke Marris, Georgios Piliouras, Romuald Elie,
+Guy Lever, and Andrea Tacchetti. Generative adversarial equilibrium solvers.arXiv preprint
+arXiv:2302.06607, 2023a. 5, 9
+Denizalp Goktas, Jiayi Zhao, and Amy Greenwald. Tâtonnement in homothetic Fisher markets.arXiv
+preprint arXiv:2306.04890, 2023b. 20, 21
+Ian Goodfellow, Jean Pouget-Abadie, Mehdi Mirza, Bing Xu, David Warde-Farley, Sherjil Ozair,
+Aaron Courville, and Yoshua Bengio. Generative adversarial nets. In Z. Ghahramani, M. Welling,
+C. Cortes, N. Lawrence, and K.Q. Weinberger (eds.),Advances in Neural Information Processing
+Systems, volume 27. Curran Associates, Inc., 2014. URL https://proceedings.neurips.
+cc/paper/2014/file/5ca3e9b122f61f8f06494c97b1afccf3-Paper.pdf. 9
+Bruce C Greenwald and Joseph E Stiglitz. Externalities in economies with imperfect information and
+incomplete markets.The quarterly journal of economics, 101(2):229–264, 1986. 19
+Jiequn Han, Yucheng Yang, et al. Deepham: A global solution method for heterogeneous agent
+models with aggregate shocks.arXiv preprint arXiv:2112.14377, 2021. 20, 21
+Charles R. Harris, K. Jarrod Millman, Stéfan J van der Walt, Ralf Gommers, Pauli Virtanen, David
+Cournapeau, Eric Wieser, Julian Taylor, Sebastian Berg, Nathaniel J. Smith, Robert Kern, Matti
+Picus, Stephan Hoyer, Marten H. van Kerkwijk, Matthew Brett, Allan Haldane, Jaime Fernandez del
+Rio, Mark Wiebe, Pearu Peterson, Pierre Gérard-Marchant, Kevin Sheppard, Tyler Reddy, Warren
+Weckesser, Hameer Abbasi, Christoph Gohlke, and Travis E. Oliphant. Array programming with
+NumPy.Nature, 585:357–362, 2020. doi: 10.1038/s41586-020-2649-2. 40
+Oliver D Hart. On the optimality of equilibrium when the market structure is incomplete.Journal of
+economic theory, 11(3):418–443, 1975. 23
+Tom Hennigan, Trevor Cai, Tamara Norman, Lena Martens, and Igor Babuschkin. Haiku: Sonnet for
+JAX, 2020. URLhttp://github.com/deepmind/dm-haiku. 40
+Kevin XD Huang and Jan Werner. Asset price bubbles in arrow-debreu and sequential equilibrium.
+Economic Theory, 15:253–278, 2000. 1, 24
+14
+
+===== PAGE 15 =====
+
+Published as a conference paper at ICLR 2026
+Gur Huberman. A simple approach to arbitrage pricing theory.Journal of Economic Theory, 28(1):
+183–191, 1982. 19
+Mark Huggett. The risk-free rate in heterogeneous-agent incomplete-insurance economies.Journal
+of economic Dynamics and Control, 17(5-6):953–969, 1993. 20
+J. D. Hunter. Matplotlib: A 2d graphics environment.Computing in Science and Engineering, 9(3):
+90–95, 2007. doi: 10.1109/MCSE.2007.55. 40
+Kamal Jain, Vijay V Vazirani, and Yinyu Ye. Market equilibria for homothetic, quasi-concave utilities
+and economies of scale in production. InSODA, volume 5, pp. 63–71, 2005. 20, 21
+Kenneth L Judd. Projection methods for solving aggregate growth models.Journal
+of Economic Theory, 58(2):410–452, December 1992. ISSN 0022-0531. doi: 10.
+1016/0022-0531(92)90061-L. URL https://www.sciencedirect.com/science/
+article/pii/002205319290061L. 36
+Jinill Kim and Sunghyun Henry Kim. Spurious welfare reversals in international business cycle
+models.journal of International Economics, 60(2):471–500, 2003. 21
+Robert G King, Charles I Plosser, and Sergio T Rebelo. Production, growth and business cycles:
+Technical appendix.Computational Economics, 20:87–116, 2002. 21
+Finn E Kydland and Edward C Prescott. Time to build and aggregate fluctuations.Econometrica:
+Journal of the Econometric Society, pp. 1345–1370, 1982. 19, 20, 21
+Tianyi Lin, Chi Jin, and Michael Jordan. On gradient descent ascent for nonconvex-concave minimax
+problems. InInternational Conference on Machine Learning, pp. 6083–6093. PMLR, 2020. 2, 6,
+33
+John Lintner. The valuation of risk assets and the selection of risky investments in stock portfolios
+and capital budgets. InStochastic optimization models in finance, pp. 131–155. Elsevier, 1975. 23
+Michael L. Littman. Markov games as a framework for multi-agent reinforcement learning. In
+Proceedings of the Eleventh International Conference on International Conference on Machine
+Learning, ICML’94, pp. 157–163, San Francisco, CA, USA, 1994. Morgan Kaufmann Publishers
+Inc. ISBN 1558603352. 2
+Mingrui Liu, Hassan Rafique, Qihang Lin, and Tianbao Yang. First-order Convergence Theory for
+Weakly-Convex-Weakly-Concave Min-max Problems, July 2021. URL http://arxiv.org/
+abs/1810.10207. arXiv:1810.10207. 4
+John B Long Jr and Charles I Plosser. Real business cycles.Journal of political Economy, 91(1):
+39–69, 1983. 20
+Lee Hsien Loong and Richard Zeckhauser. Pecuniary externalities do matter when contingent claims
+markets are incomplete.The Quarterly Journal of Economics, 97(1):171–179, 1982. 19
+Robert E Lucas Jr. Asset prices in an exchange economy.Econometrica: journal of the Econometric
+Society, pp. 1429–1445, 1978. 19
+Robert E Lucas Jr and Edward C Prescott. Investment under uncertainty.Econometrica: Journal of
+the Econometric Society, pp. 659–681, 1971. 19
+Michael Magill and Martine Quinzii. Infinite horizon incomplete markets.Econometrica: Journal of
+the Econometric Society, pp. 853–880, 1994. 1, 2, 7, 24
+Michael Magill and Martine Quinzii.Theory of incomplete markets, volume 1. Mit press, 2002. 19,
+23
+Michael Magill and Wayne Shafer. Incomplete markets.Handbook of mathematical economics, 4:
+1523–1614, 1991. 23
+15
+
+===== PAGE 16 =====
+
+Published as a conference paper at ICLR 2026
+Lilia Maliar, Serguei Maliar, John Taylor, and Inna Tsener. A tractable framework for analyzing a
+class of nonstationary markov models. Technical report, National Bureau of Economic Research,
+2015. 21
+Lilia Maliar, Serguei Maliar, and Pablo Winant. Deep learning for solving dynamic economic
+models.Journal of Monetary Economics, 122:76–101, September 2021. ISSN 0304-3932. doi:
+10.1016/j.jmoneco.2021.07.004. URL https://www.sciencedirect.com/science/
+article/pii/S0304393221000799. 36
+Andreu Mas-Colell, Michael D. Whinston, and Jerry R. Green.Microeconomic Theory. Number
+9780195102680 in OUP Catalogue. Oxford University Press, 1995. ISBN ARRAY(0x4cf9c5c0).
+URLhttps://ideas.repec.org/b/oxp/obooks/9780195102680.html. 23
+Eric Maskin and Jean Tirole. Markov perfect equilibrium: I. observable actions.Journal of Economic
+Theory, 100(2):191–219, 2001. 3, 18
+R Mehra and EC Prescott. Recursive competitive equilibria and capital asset pricing.Essays in
+Financial Economics, 1977. 2, 8
+Franco Modigliani and Merton H Miller. The cost of capital, corporation finance and the theory of
+investment.The American economic review, 48(3):261–297, 1958. 23
+Jan Mossin. Equilibrium in a capital asset market.Econometrica: Journal of the econometric society,
+pp. 768–783, 1966. 23
+Katta G Murty and Santosh N Kabadi. Some np-complete problems in quadratic and nonlinear
+programming.Mathematical Programming, 39:117–129, 1987. 9
+John F. Nash. The bargaining problem.Econometrica, 18(2):155–162, 1950a. ISSN 00129682,
+14680262. URLhttp://www.jstor.org/stable/1907266. 4
+John F. Nash. Equilibrium points in <i>n</i>-person games.Proceedings of the National Academy
+of Sciences, 36(1):48–49, 1950b. doi: 10.1073/pnas.36.1.48. URL https://www.pnas.org/
+doi/abs/10.1073/pnas.36.1.48. 3
+David MG Newbery and Joseph E Stiglitz.The theory of commodity price stabilization. A study in
+the economics of risk.1982. 19
+Juan Carlos Parra-Alvarez.Solution Methods and Inference in Continuous-time Dynamic Equilibrium
+Economies:(with Applications in Asset Pricing and Income Fluctuation Models): a PhD Thesis
+Submitted to School of Business and Social Sciences, Aarhus University, in Partial Fulfilment of
+the Requirements of the PhD Degree in Economics and Business. Department of Economics and
+Business, Aarhus University, 2015. 21
+Edward C. Prescott and Rajnish Mehra. Recursive competitive equilibrium: The case of homogeneous
+households.Econometrica, 48(6):1365–1379, 1980. ISSN 00129682, 14680262. URL http:
+//www.jstor.org/stable/1912812. 2, 8
+Roy Radner. Competitive equilibrium under uncertainty.Econometrica: Journal of the Econometric
+Society, pp. 31–58, 1968. 23
+Roy Radner. Existence of equilibrium of plans, prices, and price expectations in a sequence of
+markets.Econometrica: Journal of the Econometric Society, pp. 289–303, 1972. 1, 23
+Roy Radner. Rational expectations equilibrium: Generic existence and the information revealed by
+prices.Econometrica: Journal of the Econometric Society, pp. 655–678, 1979. 23
+Stephen A Ross. Options and efficiency.The Quarterly Journal of Economics, 90(1):75–89, 1976. 19
+Thomas J Sargent and Lars Ljungqvist. Recursive macroeconomic theory.Massachusetss Institute of
+Technology, 2000. 1, 21, 24
+Maxime Sauzet. Projection Methods via Neural Networks for Continuous-Time Models, December
+2021. URLhttps://papers.ssrn.com/abstract=3981838. 36
+16
+
+===== PAGE 17 =====
+
+Published as a conference paper at ICLR 2026
+M. J. P. Selby.Economica, 57(227):413–415, 1990. ISSN 00130427, 14680335. URL http:
+//www.jstor.org/stable/2554945. 19
+Lloyd S Shapley. Stochastic games.Proceedings of the national academy of sciences, 39(10):
+1095–1100, 1953. 2
+David Silver, Guy Lever, Nicolas Heess, Thomas Degris, Daan Wierstra, and Martin Riedmiller.
+Deterministic policy gradient algorithms. InInternational conference on machine learning, pp.
+387–395. Pmlr, 2014. 31
+Joseph E Stiglitz. Self-selection and pareto efficient taxation.Journal of public economics, 17(2):
+213–240, 1982. 19
+Nancy L Stokey.Recursive methods in economic dynamics. Harvard University Press, 1989. 21
+Nancy L. Stokey, Robert E. Lucas, and Edward C. Prescott.Recursive Methods in Economic
+Dynamics. Harvard University Press, 1989. ISBN 978-0-674-75096-8. doi: 10.2307/j.ctvjnrt76.
+URLhttps://www.jstor.org/stable/j.ctvjnrt76. 8
+Hyung Ju Suh, Max Simchowitz, Kaiqing Zhang, and Russ Tedrake. Do differentiable simulators
+give better policy gradients? InInternational Conference on Machine Learning, pp. 20668–20696.
+PMLR, 2022. 6
+Masayuki Takahashi. Equilibrium points of stochastic non-cooperative n-person games.Journal of
+Science of the Hiroshima University, Series AI (Mathematics), 28(1):95–99, 1964. 2
+John B Taylor and Michael Woodford.Handbook of macroeconomics, volume 1. Elsevier, 1999. 1,
+24
+Guido Van Rossum and Fred L Drake Jr.Python tutorial. Centrum voor Wiskunde en Informatica
+Amsterdam, The Netherlands, 1995. 40
+Abraham Wald. Statistical decision functions which minimize the maximum risk.Annals of
+Mathematics, pp. 265–280, 1945. 4
+Leon Walras.Elements de l’economie politique pure, ou, Theorie de la richesse sociale. F. Rouge,
+1896. 1, 21
+Jan Werner. Equilibrium in economies with incomplete financial markets.Journal of Economic
+Theory, 36(1):110–119, 1985. 19
+LLM USAGEDISCLOSURE
+In accordance with ICLR guidelines on the responsible use of large language models (LLMs), we
+note that LLMs were used exclusively for refining language and improving formatting. They were not
+used to generate research ideas, mathematical content, theoretical results, or experimental findings.
+The authors are solely responsible for the accuracy and integrity of all scientific contributions in this
+work.
+A PRELIMINARIES ANDFULLDEFINITIONS
+A.1 PRELIMINARIES
+Notation.We use caligraphic uppercase letters to denote sets (e.g., X ), bold uppercase letters to
+denote matrices (e.g., X ), bold lowercase letters to denote vectors (e.g.,p), lowercase letters to denote
+scalar quantities (e.g., x), and uppercase letters to denote random variables (e.g., X). We denote the
+ith row vector of a matrix (e.g., X ) by the corresponding bold lowercase letter with subscript i (e.g.,
+xi). Similarly, we denote the jth entry of a vector (e.g., p or xi) by the corresponding lowercase
+letter with subscript j (e.g., pj or xij). We denote functions by a letter determined by the value of
+the function, e.g., f if the mapping is scalar valued, f if the mapping is vector valued, and F if the
+mapping is set valued.
+17
+
+===== PAGE 18 =====
+
+Published as a conference paper at ICLR 2026
+We denote the set {1, . . . , n}by [n], the set {0,1, . . . , n} by [n∗], the set of natural numbers by N,
+and the set of real numbers by R. We denote the positive and strictly positive elements of a set using
+a+or++subscript, respectively, e.g.,R + andR ++.
+For any n∈N , we denote the n-dimensional vector of zeros and ones by 0n and 1n, respectively.
+We let ∆n ={x∈R n
++ | Pn
+i=1 xi = 1} denote the unit simplex in Rn, and ∆(A) denote the
+set of all probability distributions over a given set A. We also define the support of a probability
+density function f∈∆(X) as supp(f) .={x∈ X:f(x)>0} . Finally, we denote the orthogonal
+projection operator onto a setCbyΠ C, i.e.,Π C(x) .= arg miny∈C ∥x−y∥ 2.
+We define the subdifferential of a functionf:X × Y →R w.r.t. variablex at a point (a,b)∈ X × Y
+by Dxf(a,b) .={h|f(x,b)≥f(a,b) +h T (x−a)} , and we denote the derivative operator (resp.
+partial derivative operator w.r.t.x) of a functiong:X × Y → Zby∂g(resp.∂ xg).
+Terminology.Fix any norm ∥·∥. Given A ⊂R d, the function f:A →R is said to be ℓf-
+Lipschitz-continuousiff ∀x1,x 2 ∈ X,∥f(x 1)−f(x 2)∥ ≤ℓ f ∥x1 −x 2∥. If the gradient of f is
+ℓ∇f -Lipschitz-continuous,fis calledℓ ∇f -Lipschitz-smooth.
+We require notions of stochastic convexity related to stochastic dominance of probability measures
+(Atakan, 2003b). Given non-empty and convex parameter and outcome spaces W and O respectively,
+a conditional probability distribution w7→p(· |w)∈∆(O) is said to bestochastically convex
+(resp.stochastically concave) in w∈ W if for all continuous, bounded, and convex (resp. concave)
+functions v:O →R , λ∈(0,1) , and w′,w † ∈ W s.t. sw=λw ′ + (1−λ)w †, it holds that
+EO∼p(·| sw) [v(O)]≤(resp.≥)λ EO∼p(·|w′) [v(O)] + (1−λ) EO∼p(·|w†) [v(O)].
+For X ⊆R d, we say f is (c, µ)–gradient dominatedover X if there exist constants c >0 and µ≥0
+such that minx′∈X f(x ′)≥f(x) + min x′∈X
+
+c⟨∇f(x), x ′ −x⟩+ µ/2∥x−x ′∥2
+2
+
+,∀x∈ X . The
+function is said to be gradient dominated with degree one if µ= 0 and gradient dominated with
+degree two ifµ >0.
+A.2 OMITTEDFORMALDEFINITIONS FROMSECTION2
+Ahistory h∈ H τ .= (S × A) τ × S of length τ∈N is a sequence of states and action profiles
+h= ((s (t),a (t))τ−1
+t=0 ,s (τ)) s.t. a history of length 0 corresponds only to the initial state of the
+game. For any history h= ((s (t),a (t))τ−1
+t=0 ,s (τ)) of length τ∈N , we denote by h:τ ′ the first
+τ ′ ∈[τ ∗] steps of h, i.e., h:τ ′ = ((s (t),a (t))τ ′−1
+t=0 ,s (τ ′)). Overloading notation, we define the
+history space H .=S∞
+τ=0 Hτ . For any player i∈[n] , apolicy πi :H → A i is a mapping from
+histories of any length to i’s space of (pure) actions. We define the space of all (deterministic)
+policies as Pi
+.={π i :H → A i}. AMarkov policy(Maskin & Tirole, 2001) πi is a policy s.t.
+πi(s(τ)) =π i(h:τ), for all histories h∈ H τ of length τ∈N +, where s(τ) denotes the final state of
+history h. As Markov policies are only state-contingent, we can compactly represent the space of all
+Markov policies for playeri∈[n]asP markov
+i
+.={π i :S → A i}.
+Given a policy profile π∈ P and a history h∈ H τ , thediscounted history distribution that
+originates at state s is defined as νπ,τ
+s (h) =1 s(s(0))Qτ−1
+t=0 γtp(s(t+1) |s (t),a (t))1 {π(h:t)}(a(t)).
+Furthermore, thediscounted history distribution given initial state distribution µ is defined as
+νπ,τ
+µ (h) = ES∼µ
+h
+νπ,τ
+S (h)
+i
+. Next, we define the set of all realizable trajectories of length τ under
+policy π as Hπ,τ
+µ
+.= supp(ν π,τ
+µ ), i.e., the set of all histories that occur with non-zero probability
+given initial state distribution µ, and we let Hπ
+µ
+.=H π,∞
+µ and νπ
+µ
+.=ν π,∞
+µ . We can now write
+H=
+ 
+S(0),(A (t), S(t+1))τ−1
+t=0
+
+to denote a historyh∈ H π,τ
+µ sampled fromν π,τ
+µ .
+18
+
+===== PAGE 19 =====
+
+Published as a conference paper at ICLR 2026
+Now, given a policy profile π∈ P , we define thestate-value function vπ :S →R n and the
+action-value functionq π :S × A →R n, respectively, as
+vπ(s) .=E H∼ν
+π
+s
+" ∞X
+t=0
+r(S(t), A(t))
+#
+(1)
+=E H∼ν
+π
+µ
+" ∞X
+t=0
+r(S(t), A(t))|S (0) =s
+#
+(2)
+=
+Z
+H∈H
+π
+µ :S(0)=s
+∞X
+t=0
+r(S(t), A(t))ν π,τ
+µ (H)dH(3)
+qπ(s,a) .=r(s,a) +E S′∼p(S ′|s,a) [vπ(S′)](4)
+Finally, we define thediscounted state-visitation distribution δπ
+µ (s) .=P∞
+τ=0
+R
+h∈H
+π,τ
+µ :s(τ)=s νπ,τ
+µ (h) and the(expected) payoffof policy profile π as u(π) .=
+ES∼µ [vπ(S)] = ES∼δ
+π
+µ
+[r(S ,π(S))].
+B RELATEDWORK
+Beyond the works mentioned earlier, our paper is close to two literature on stochastic economies,
+one in financial economics which theoretical and focuses on understanding mathematical properties
+of general equilibrium competitive equilibrium in incomplete markets Duffie (1987); Selby (1990);
+Duffie & Shafer (1985; 1986), and another one in macroeconomics which focuses on the computation
+of sequential or recursive competitive equilibrium in incomplete stochastic economies to simulate
+various macroeconomic issues; see, for instance, Kydland & Prescott (1982) and Lucas Jr & Prescott
+(1971).10
+Financial economicsRegarding the literature in financial economics, we refer the reader to the
+survey work of Magill & Quinzii (2002), and mention here only a few of some the influential models
+for the development of stochastic economies. Following the initial interest of the early 1970, the
+literature on stochastic economies in financial economics mostly focused on stochastic economies
+with two time-periods up to the end of the 1980s. In the early 1980s, there was an explosion of
+option pricing studies and arbitrage pricing in the early 1980s (See, for example, Cox & Ross
+(1976); Ross (1976) Cox et al. (1979), Cox et al. (1985), and Huberman (1982).] By the mid-1980s,
+the theory of stochastic economies made great strides, with two influential papers, Cass (1984;
+1985) showing that existence of a general equilibrium could be guaranteed if all the assets promise
+delivery in fiat money, and he showed that with such financial assets there could be a multiplicity of
+equilibrium. In contrast, our existence result does not assume the existence of fiat money. Almost
+simultaneously Werner (1985) also gave a proof of existence of equilibrium with financial assets,
+and Geanakoplos & Polemarchakis (1986) showed the same for economies with real assets that
+promise delivery in the same consumption good. Duffie (1987) then extended the existence results
+for purely financial assets to arbitrary finite horizon stochastic economies. As stochastic economies
+with incomplete asset markets have been shown to not satisfy a first welfare theorem of economics,
+following preliminary insight from Diamond (1967) the literature turned its attention definine notions
+of constrained efficiency. Successive refinements of the definition were given by Diamond (1980),
+Loong & Zeckhauser (1982), Newbery & Stiglitz (1982), Stiglitz (1982), and Greenwald & Stiglitz
+(1986) with a mostly accepted definition of constrained efficiency becoming clear by the late 1980,
+with Geanakoplos (1990) eventually proving that sequential competitive equilibrium are is constrained
+efficient inefficient.
+MacroeconomicsThe literature on stochastic economies in macroeconomics is known under
+the name ofdynamic stochastic general equilibrium (DSGE) models. Stochastic economies have
+received interest in macroeconomics after Lucas Jr’s (1978) seminal work, in which he derived a
+10Since the 90s, a sizable body of work in financial economics (see for instance Fernández-Villaverde et al.
+(2016); Auclert et al. (2021) has considered computational approaches to solving general equilibrium models of
+financial markets; however, much of this work can be seen as extension of the macroeconomics literature.
+19
+
+===== PAGE 20 =====
+
+Published as a conference paper at ICLR 2026
+recursive competitive equilibrium in closed form in a stochastic economy with one commodity and
+and one consumer allowing him to analyze asset prices in his model. Unfortunately, beyond Lucas’
+simpler model, it became apparent that analyzing the solutions of stochastic economies required
+the use computation. One of the earliest popular stochastic economy models in economics which
+was solved via computational methods is theReal Business Cycle (RBC)model Kydland & Prescott
+(1982); Long Jr & Plosser (1983). The RBC model is a parameterized stochastic economy whose
+parameters are calibrated to accurately model the US economy. RBC models are characterized by
+demand generated by a representative infinitely-lived agent, with supply generated exogeneously by
+a standard (or Solow) growth model Acemoglu (2008), or by a representative firm. These models
+have fallen out of favor, because some of their assumptions were invalidated by data (see, for
+example, Section 2 of Christiano et al. (2018)). They were replaced by a class of DSGE models
+known asRepresentative Agent New Keynesian (RANK)models (see, for instance, Clarida et al.
+(2000)). As RBC and RANK models derive their modelling assumptions from two different schools
+of macroeconomic thought (i.e., the New Keynesian and New Classical schools, respectively),from a
+mathematical and computational perspective they can be seen as the same, as both are characterized
+by a representative consumer and an exogenous growth model, or a representative firm.
+Following the financial crisis of 2008, these representative-agent models, too, fell out of favor, and
+the literature turned to modeling heterogeneity, because of its importance in understanding inequality,
+in particular across consumers.Heterogeneous agent new Keynesian models (HANK)are stochastic
+economies which are built on topBewley-Huggett-Aiyagarimodels Bewley (1983); Huggett (1993);
+Aiyagari (1994), and are characterized by demand and supply generated by an infinite population of
+agents with differing characteristics. These models are mathematically and computationally much
+more different than the RBC and RANK models and have been shown to be possible to model as
+single population mean-field games Achdou et al. (2022), i.e., games with an infinite population
+of players. More recently, a new class of stochastic economies calledMany Agent New Keynesian
+(MANK)has emerged. This class of models bridges the gap between the infinite population regime
+of heterogeneous agent models and the single agent regime of representative agent models. These
+models are characterized by a demand and a supply generated by multiple consumers and firms, but
+are arguably more interpretable Eskelinen (2021) (see, for instance, Cloyne et al. (2020); Eskelinen
+(2021)) and have shown to approximate the solutions of heterogeneous agent models effectively when
+the number of agents in the economy is large enough Han et al. (2021). That is MANK models are
+sufficiently expressive to capture a range of models, corresponding to RANK at one extreme, and to
+HANK at the other. Ignoring the stylized details of the aforementioned stochastic economies, all of
+them feature static markets, linked over time, often although not always, by incomplete financial asset
+markets, and differ in the number and heterogeneity of the agents, firms and good in the economy, as
+well as the types of transitions they employ, whether it be transition functions which modelaggregate
+shocks(i.e., transitions functions which change the state of each consumer and firm in the economy
+in the same way) oridiosyncratic shock(i.e. transition function which model transition the state of
+each consumer in the economy in distinct way).The infinite horizon Markov exchange economy that
+we develop in this paper corresponds to a many agent stochastic economy model, and can be coupled
+with either the New Keynesian or New Classical paradigm to capture most of the models proposed in
+the literature.
+Computation of competitive equilibriumThe study of the computational complexity of competi-
+tive equilibria was initiated by Devanur et al. (2002), who provided a polynomial-time method for
+computing competitive equilibrium in a special case of the Arrow-Debreu (exchange) market model,
+namely Fisher markets, when buyers utilities are linear. Jain et al. (2005) subsequently showed that a
+large class of Fisher markets with homogeneous utility functions could be solved in polynomial-time
+using interior point methods. Gao & Kroer (2020) studied an alternative family of first-order methods
+for solving Fisher markets, assuming linear, quasilinear, and Leontief utilities, as such methods can be
+more efficient when markets are large. More recently, Goktas et al. (2023b) showed that tâtonnement
+converges to competitive equilibrium in homothetic Fisher markets, assuming bounded elasticity of
+Hicksian demand.
+Devising algorithms for the computation of competitive equilibrium in general Arrow-Debreu markets
+is still an active area of research. While the computation of competitive equilibrium is PPAD-hard in
+general Chen & Deng (2006); Daskalakis et al. (2009), the computation of competitive equilibrium in
+Arrow-Debreu markets with Leontief buyers is equivalent to the computation of Nash equilibrium in
+bimatrix games Codenotti et al. (2006); Deng & Du (2008), and hence PPAD-hard as well, there exist
+20
+
+===== PAGE 21 =====
+
+Published as a conference paper at ICLR 2026
+polynomial-time algorithms to compute competitive equilibrium in special cases of Arrow-Debreu
+markets, including markets whose excess demand satisfies the weak gross substitutes condition
+Codenotti et al. (2005); Bei et al. (2015) and Arrow-Debreu markets with buyers whose utilities are
+linear Garg & Kapoor (2004); Brânzei et al. (2021) or satisfy constant elasticity of substitution, which
+gives rise to weak gross substitute demands Brânzei et al. (2021).
+Solution methods in macroeconomics.As stochastic economies can be analytically intractable to
+solve without restrictive assumptions, such as homogeneous consumers (e.g., representative agent
+new Keynesian models models, for a survey, see Sargent & Ljungqvist (2000)), researchers have
+attempted to solve them via dynamic programming. These methods often discretize the continuous
+state and action spaces, and then apply variants of value and policy iteration Stokey (1989); Sargent
+& Ljungqvist (2000); Auclert et al. (2021). Unfortunately, this approach is unwieldy when applied
+to incomplete markets with multiple commodities and/or heterogeneous consumers Fernández-
+Villaverde et al. (2016). As a result, many of these methods lack optimality guarantees, and thus
+might not produce correct solutions, which may lead to drastically different policy recommendations,
+as inaccurate solutions to stochastic economies have been known to cause spurious welfare reversal
+Kim & Kim (2003). Perhaps even more importantly, while static markets afford efficient, i.e.,
+polynomial-time, algorithms for computing competitive equilibrium under suitable assumption (see,
+for instance Jain et al. (2005) or Goktas et al. (2023b) for a more recent survey), to the best of
+our knowledge, there is no known class of stochastic economies (excluding the special case of
+static economies) for which the computation of a sequential or recursive competitive equilibrium is
+polynomial-time. Yet the macroeconomics literature speaks to the need for efficient methods to solve
+these models, or at least better understand the trade-offs between the speed and accuracy of proposed
+solution techniques Fernández-Villaverde et al. (2016).
+We describe only a few of the most influential computational approaches to solving stochastic
+economies in macroeconomics, and refer the reader to Fernández-Villaverde et al. (2016) for a
+detailed survey. Durbin & Koopman 2012 developed an extended path algorithm. The idea was
+to solve, for a terminal date sufficiently far into the future, the path of endogenous variables using
+a shooting algorithm. Recently, Maliar et al. (2015) extended this idea, developing the extended
+function path (EFP) algorithm, applicable to models that do not admit stationary Markov equilibria.
+Kydland & Prescott (1982) exploit the fact that their model admits a Pareto-optimal recursive
+equilibrium, and thus they solve the social planner’s problem, instead of solving for an equilibrium.
+To do so, they rely on a linear quadratic approximation, and exploit the fast algorithms known to
+solve that class of optimization problems. King et al. (2002) (in the widely disseminated technical
+appendix, not published until 2002), building on Blanchard & Kahn (1980)’s approach, linearized
+the equilibrium conditions of their model (optimality conditions, market clearing conditions, etc.),
+and solved the resulting system of stochastic linear difference equations. More recently, a growing
+literature has been applying deep learning methods in attempt to stochastic economies (see, for
+instance, Curry et al.; Han et al. (2021); Childers et al. (2022)). There also exists a large literature in
+macroeconomics on solution methods in continuous rather than discrete time, which is out of the
+scope of this paper. We refer the interested reader to Parra-Alvarez (2015).
+C HISTORICALBACKGROUND ANDEARLYMODELS
+C.1 DEVELOPMENT OFGENERALEQUILIBRIUMMODELS
+In 1896, Léon Walras formulated a mathematical model of markets as a system for resource allocation
+comprising supply and demand functions that map values for resources, calledprices, to quantities of
+resources—ceteris paribus, i.e., all else being equal. Walras argued that any market would eventually
+settle into a steady state, which he calledcompetitive(nowadays, also calledWalrasian)equilibrium,
+as a collection of prices and associated supply and demand such that the demand isfeasible, i.e., the
+demand for each resource is less than or equal to its supply, andWalras’ lawholds, i.e., the value
+of the supply is equal to the value of the demand. Unlike in Walras’ model, real-world markets do
+not exist in isolation but are part of aneconomy. Indeed, the supply and demand of resources in one
+market depend not only on prices in that market, but also on the supply and demand of resources in
+other markets. If every market in an economy is simultaneously at a competitive equilibrium, Walras’
+law holds for the economy as a whole; this steady state, now a property of the economy, is called a
+general equilibrium.
+21
+
+===== PAGE 22 =====
+
+Published as a conference paper at ICLR 2026
+Beyond Walras’ early forays into competitive equilibrium analysis, foremost to the development
+of the theory of general equilibrium was the introduction of a broad mathematical framework for
+modeling economies, which is known today as theArrow-Debreu competitive economyArrow &
+Debreu (1954a). In this same paper, Arrow & Debreu developed their seminal game-theoretic model,
+namely (quasi)concave pseudo-games, and proved the existence of generalized Nash equilibrium in
+this model. Since this game-theoretic model is sufficiently rich to capture Arrow-Debreu economies,
+they obtained as a corollary the existence of general equilibrium in these economies.
+In their model, Arrow & Debreu posit a set of resources, modeled as commodities, each of which
+is assigned a price; a set of consumers, each choosing a quantity of each commodity to consume in
+exchange for their endowment; and a set of firms, each choosing a quantity of each commodity to
+produce, with prices determining(aggregate) demand, i.e., the sum of the consumptions across all
+consumers, and(aggregate) supply, i.e., the sum of endowments and productions across all consumers
+and firms, respectively. This model isstatic, as it comprises only a single period model, but it is
+nonetheless rich, as commodities can be state and time contingent, with each one representing a good
+or service which can be bought or sold in a single time period, but that encodes delivery opportunities
+at a finite number of distinct points in time. Following Arrow & Debreu’s seminal existence result, the
+literature slowly turned away from static economies, such as Arrow-Debreu competitive economies,
+which do notexplicitlyinvolve time and uncertainty.
+Arrow & Debreu’s model fails to provide a comprehensive account of the economic activity observed
+in the real world, especially that which is designed to account fortimeanduncertainty. Chief
+among these activities areasset markets, which allow consumers and firms to insure themselves
+against uncertainty about future states of the world. Indeed, while static economies with state- and
+time-contingent commodities canimplicitlyincorporate time and uncertainty, the assumption that a
+complete set of state- and time-contingent commodities are available at the time of trade is highly
+unrealistic. Arrow (1964) thus proposed to enhance the Arrow-Debreu competitive economy with
+assets(orsecuritiesorstocks), 11 i.e., contracts between two consumers, which promise the delivery
+of commodities by its seller to its buyer at a future date. In particular, Arrow introduced an asset
+type nowadays known as thenuméraire Arrow security, which transfers one unit of a designated
+commodity used as a unit of account—the numéraire—when a particular state of the world is
+observed, and nothing otherwise. As the numéraire is often interpreted as money, assets which deliver
+only some amount of the numéraire, are calledfinancial assets.
+Formally, Arrow considered atwo-step stochastic exchange economy. In the initial state, consumers
+can buy or sellnuméraireArrow securities in afinancial asset market. Following these trades, the
+economy stochastically transitions to one of finitely many other states in which consumers receive
+returns on their initial investment and participate in aspot market, i.e., a market for the immediate
+delivery of commodities, modeled as a static exchange economy—which, for our purposes, is better
+called anexchange market. 12 A general equilibrium of this economy is then simply prices for financial
+assetsandcommodities, which lead to a feasible allocation of all resources (i.e., financial assets and
+spot market commodities) that satisfies Walras’ law.
+Arrow (1964) demonstrated that the general equilibrium consumptions of an exchange economy with
+state- and time-contingent commodities can be implemented by the general equilibrium spot market
+consumptions of a two-step stochastic economy with a considerably smaller, yetcompleteset of
+numéraireArrow securities, i.e., a set of securities available for purchase in the first period that allow
+consumers to transfer wealth toallpossible states of the world that can be realized in the second
+period. In conjunction with the welfare theorems Debreu (1951); Arrow (1951), this result implies
+that economies withcomplete financial asset markets, i.e., economies with such a complete set of
+securities, achieve a Pareto-optimal allocation of commodities by ensuring optimal risk-bearing via
+financial asset markets; and conversely, any Pareto-optimal allocation of commodities in economies
+11Some authors (e.g., Geanakoplos (1990)) distinguish between assets, stocks, and securities, instead defining
+securities (resp. stocks) as those assets which are defined exogenously (resp. endogenously), e.g., government
+bonds (resp. company stocks). As this distinction makes no mathematical difference to our results, and is only
+relevant to stylized models, we make no such distinction.
+12An (Arrow-Debreu) exchange economy is simply an (Arrow-Debreu) competitive economy without firms.
+Historically, for simplicity, it has become standard practicenotto model firms, as most, if not all, results extend
+directly to settings with firms. In line with this practice, we do not model firms, but note that our results and
+methods also extend directly to settings that include firms.
+22
+
+===== PAGE 23 =====
+
+Published as a conference paper at ICLR 2026
+with time and uncertainty can be realized as a competitive equilibrium of a complete financial asset
+market.
+Arrow’s contributions led to the development of a new class of general equilibrium models, namely
+stochastic economies(ordynamic stochastic general equilibrium—DSGE—models) Geanakoplos
+(1990).13 At a high-level, these models comprise a sequence of world states and spot markets,
+which are linked across time by asset markets, with each next state of the world (resp. spot market)
+determined by a stochastic process that is independent of market interactions (resp. dependent only
+on their asset purchase) in the current state. Mathematically, the key difference between a static and a
+stochastic economy is that consumers in a stochastic economy face a collection of budget constraints,
+one per time-step, rather than only one. Indeed, Arrow (1964)’s proof that general equilibrium
+consumptions in stochastic complete economies are equivalent to general equilibrium consumptions
+in static state- and time-contingent commodity economies relies on proving that the many budget
+constraints in a complete stochastic economy can be reduced to a single one.
+Stochastic economies were introduced to model arbitrary finite time horizons Radner (1968) and a
+variety of risky asset classes (e.g., stocks Diamond (1967), risky assets Lintner (1975), derivatives
+Black & Scholes (1973), capital assets Mossin (1966), debts Modigliani & Miller (1958) etc.),
+eventually leading to the emergence ofstochastic economies with incomplete asset marketsMagill &
+Shafer (1991); Magill & Quinzii (2002); Geanakoplos (1990), or colloquially,(incomplete) stochastic
+economies.14 Unlike in Arrow’s stochastic economy, the asset market is not complete in such
+economies, so consumers cannot necessarily insure themselves against all future world states.
+The archetypal stochastic economy is theRadner stochastic exchange economy, deriving its name
+from Radner’s proof of existence of a general equilibrium in his model Radner (1972). Radner’s
+economy is a finite-horizon stochastic economy comprising a sequence of spot markets, linked
+across time by asset markets. At each time period, a finite set of consumers observe a world
+state and trade in an asset market and a spot market, modeled as an exchange market. Eachasset
+marketcomprisesassets, modelled as time-contingentgeneralized Arrow securities, which specify
+quantities of the commodities the seller is obliged to transfer to its buyer, should the relevant state
+of the economy be realized at some specified future time. 15 Consumers can buy and sell assets,
+thereby transferring their wealth across time, all the while insuring themselves against uncertainty
+about the future. The canonical solution concept for stochastic economies,Radner equilibrium
+(also calledsequential competitive equilibrium 16 Mas-Colell et al. (1995),rational expectations
+equilibriumRadner (1979), andgeneral equilibrium with incomplete marketsGeanakoplos (1990)),
+is a collection of history-dependent prices for commodities and assets, as well as history-dependent
+consumptions of commodities and portfolios of assets, such that, for all histories, the aggregate
+demand for commodities and theaggregate demand for assets(i.e., the total number of assets bought)
+are feasible and satisfy Walras’ law.
+In spite of substantial interest in stochastic economies among microeconomists throughout the
+1970s, the literature eventually trailed off, perhaps due to the difficulty of proving existence of a
+general equilibrium in simple economies with incomplete asset markets that allow assets to be sold
+short Geanakoplos (1990), or to the lack of a second welfare theorem Dreze (1974); Hart (1975).
+Financial and macroeconomists stepped up, however, with financial economists seeking to further
+develop the theoretical aspects of stochastic economies (see, for instance, Magill & Quinzii (2002)),
+and macroeconomists seeking practical methods by which to solve stochastic economies in order
+13As these models incorporate both time and uncertainty, they are often referred to as dynamic stochastic
+general equilibrium models. Nonetheless, we opt for the stochastic economy nomenclature, because, as we
+demonstrate in this paper, these economies can be seen as instances of (generalized) stochastic games.
+14While many authors have called these models incomplete economies Geanakoplos (1990); Magill & Quinzii
+(2002); Magill & Shafer (1991), these models capture both incomplete and complete asset markets. In contrast,
+we refer to stochastic economies with incomplete or complete asset markets asstochastic economies, adding the
+(in)complete epithet only when necessary to indicate that the asset market is (in)complete.
+15Here, Arrow securities are “generalized” in the sense that they can deliver different quantities ofmany
+commodities at different states of the world, rather than only one unit of a commodity at only one state of the
+world. Although Arrow (1964) considered onlynumérairesecurities, his theory was subsequently generalized to
+generalized Arrow securities Geanakoplos (1990).
+16This terminology does not contradict the economy being at a competitive equilibrium, but rather indicates
+that at all times, the spot and asset markets are at a competitive equilibrium, hence implying the overall economy
+is at a general equilibrium.
+23
+
+===== PAGE 24 =====
+
+Published as a conference paper at ICLR 2026
+to determine the impact of various policy choices (via simulation; see, for instance, Sargent &
+Ljungqvist (2000)).
+Infinite horizon stochastic economiesare one of the new and interesting directions in this more recent
+work on stochastic economies. Infinite horizon models come with one significant difficulty that has
+no counterpart in a finite horizon model, namely the possibility for agents to run aPonzi schemevia
+asset markets, in which they borrow but then indefinitely postpone repaying their debts by refinancing
+them continually, from one period to the next. From this perspective infinite horizon models represent
+very interesting objects of study, not only theoretically; it has also been argued that they are a better
+modeling paradigm for macroeconomists who employ simulations Magill & Quinzii (1994), because
+they facilitate the modeling of complex phenomena, such as asset bubbles Huang & Werner (2000),
+which can be impacted by economic policy decisions.
+Magill & Quinzii (1994) introduced an extension of Radner’s model to an infinite horizon setting,
+albeit with financial assets, and presented suitable assumptions under which a sequential compet-
+itive equilibrium is guaranteed to exist in this model. Progress on the computational aspects of
+stochastic economies has been slow, however, and mostly confined to finite horizon settings (see,
+Sargent & Ljungqvist (2000) and V olume 2 of Taylor & Woodford (1999) for a standard survey, and
+Fernández-Villaverde (2023) for a more recent entry-level survey of computational methods used by
+macroeconomists). Indeed, demands for novel computational methods for solving macroeconomic
+models, and theoretical frameworks in which to understand their computational complexity, have been
+repeatedly shared by macroeconomists Taylor & Woodford (1999). This gap in the literature points
+to a novel research opportunity; however, it is challenging for non-macroeconomists to approach
+these problems with their computational tools.
+C.2 STATICEXCHANGEECONOMIES
+Astatic exchange economy(ormarket 17) (n, m, d,X,E,T,r,E,Θ) , abbreviated by (E,Θ) when
+clear from context, comprises a finite set of n∈N + consumersand m∈N + commodities. Each
+consumer i∈[n] arrives at the market with anendowmentof commodities represented as vector
+ei = (ei1, . . . , eim)∈ E i, where Ei ⊂R m is called theendowment space. 18 Any consumer i can sell
+its endowment ei ∈ E i atprices p∈∆ m, where pj ≥0 represents the value (resp. cost) of selling
+(resp. buying) a unit of commodity j∈[m] , to purchase a consumption xi ∈ X i of commodities in
+itsconsumption space Xi ⊆R m.19 Every consumer is constrained to buy a consumption with a cost
+weakly less than the value of its endowment, i.e., consumer i’sbudget set—the set of consumptions i
+can afford with its endowmentei ∈ E i at prices p∈∆ m—is determined by itsbudget correspondence
+Bi(ei,p) .={x i ∈ X i |x i ·p≤e i ·p}.
+Each consumer’s consumption preferences are determined by its type-dependent preference relation
+⪰i,θi on Xi, represented by a type-dependentutility function xi 7→r i(xi;θ i), fortype θi ∈ T i that
+characterizes consumer i’s preferences within thetype space Ti ⊂R d of possible preferences. 20
+The goal of each consumer i is thus to buy a consumption xi ∈ B i(ei,p) that maximizes its utility
+functionx i 7→r i(xi;θ i)over its budget setB i(ei,p).
+17Although a static exchange “market” is an economy, we prefer the term “market” for the static components
+of an infinite horizon Markov exchange economy, a dynamic exchange economy in which each time-period
+comprises one static market among many.
+18Commodities are assumed to include labor services. Further, for any consumer i and endowment ei ∈ E i,
+eij ≥0 denotes the quantity of commodity j in consumer i’s possession, whileeij <0 denotes consumer i’s
+debt, in terms of commodityj.
+19We note that, for any labor service j, consumer i’s consumption xij is negative and restricted by its
+consumption space to be lower bounded by the negative of i’s endowment, i.e.,xij ∈[−e ij,0] . This modeling
+choice allows us to model a consumer’s preferences over the labor services she can provide. More generally, the
+consumption space models the constraints imposed on consumption by the “physical properties” of the world.
+That is, it rules out impossible combinations of commodities, such as strictly positive quantities of a commodity
+that is not available in the region where a consumer resides, or a supply of labor that amounts to more than 24
+labor hours in a given day.
+20In the sequel, we will be assuming, for any consumer i with any type θi ∈ T i, the type-dependent utility
+function xi 7→r i(xi;θ i) is continuous, which implies that it can represent any type-dependent preference
+relation⪰ i,θi onR m that is complete, transitive, and continuous Debreu et al. (1954).
+24
+
+===== PAGE 25 =====
+
+Published as a conference paper at ICLR 2026
+We denote anyendowment profile(resp.type profileandconsumption profile) as E .=
+(e1, . . . ,en)T ∈ E (resp. Θ .= (θ 1, . . . ,θn)T ∈ T and X .= (x 1, . . . ,xn)T ∈ X ). Theag-
+gregate demand(resp.aggregate supply) of aconsumption profile X∈ X (resp.an endowment
+profile E∈ E ) is defined as the sum of consumptions (resp. endowments) across all consumers, i.e.,P
+i∈[n] xi (resp.P
+i∈[n] ei).
+Definition 3(Arrow-Debreu Equilibrium).AnArrow-Debreu (or Walrasian or competitive) equi-
+librium (ADE)of an exchange economy (E,Θ) is a tuple (X ∗,p ∗)∈ X ×∆ m, which consists
+respectively of a consumption profile and prices p∈∆ m s.t.: 1. each consumer i’s equilibrium
+consumption maximizes its utility over its budget set: x∗
+i ∈arg max xi∈Bi(ei,p∗) ri(xi;θ i); 2. the
+consumption profile isfeasible, meaning aggregate demand is less than or equal to aggregate supply:,Pn
+i=1 x∗
+i −Pn
+i=1 ei ≤0 m; 3.Walras’ lawholds, so that the cost of the aggregate demand is equal
+to the value of the aggregate supply:p ∗ ·(Pn
+i=1 x∗
+i −Pn
+i=1 ei) = 0.
+D OMITTEDASSUMPTIONS, RESULTS,ANDPROOFS
+D.1 OMITTEDASSUMPTIONS, RESULTS,ANDPROOFS FROMSECTION2
+Before proceed to the assumptions, results and proofs, we present the algorithm we use, namely, Two
+time-scale stochastic simultaneous GDA (TTSSGDA) (Daskalakis et al., 2021):
+Algorithm 1Two time-scale simultaneous SGDA
+Inputs:M,(π,ρ,R Ω,R Σ), ηω , ησ ,ω (0),σ (0), T
+Outputs:(ω (t),σ (t))T
+t=0
+1:Build gradient estimator bGassociated withM
+2:fort= 0, . . . , T−1do
+3:h∼ν ω ,h ′ ∼×i∈[n] ν(σi(ω−i),ω−i)
+4:ω (t+1) ←ω (t) −η ωdGω(ω(t),σ (t);h,h ′)
+5:σ (t+1) ←σ (t) +η σdGσ(ω(t),σ (t);h,h ′)
+6:return(ω (t),σ (t)T
+t=0
+.
+Assumption 2(Existence).For all i∈[n] , assume 1. Ai is convex; 2. Xi(s,·) is upper- and lower-
+hemicontinuous, for all s∈ S ; 3. Xi(s,a −i) is non-empty, convex, and compact, for all s∈ S and
+a−i ∈ A −i; and 4. for any policy π∈ P , ai 7→q π
+i (s,a i,a −i) is continuous and concave over
+Xi(s,a −i), for alls∈ Sanda −i ∈ A −i.
+Assumption 3(Policy Class).Given Psub ⊆ P markov, assume 1. Psub is non-empty, compact, and
+convex; and 2. (Closure under policy improvement) for eachπ∈ P sub, there exists π+ ∈ P sub s.t.
+qπ
+i (s,π +
+i (s),π −i(s)) = maxπ′
+i∈F(π −i) qπ
+i (s,π ′
+i(s),π −i(s)), for alli∈[n]ands∈ S.
+Theorem 2.1.If M is an MPG for which Assumption 2 holds, and Psub ⊆ P markov is a subspace
+of Markov policy profiles that satisfies Assumption 3, then there exists a GMPEπ∗ ∈ P sub ofM.
+Proof. First, by Part 3 of Assumption 2, we know that for any i∈[n] , Fsub
+i (π−i) is non-empty, con-
+vex, and compact, for all π−i ∈ P −i. Moreover, 2 of Assumption 2, Fsub is upper-hemicontinuous.
+Therefore, by the Fan’s fixed-point theorem Fan (1952), the setFsub .={π∈ P sub |π∈ F sub(π)}
+is non-empty.
+For any player i∈[n] and state s∈ S , we define theindividual state best-response correspondence
+Φs
+i :P sub ⇒A i by
+Φs
+i (π) .= arg max
+ai∈Xi(s,π −i(s))
+ri(s,a i,π −i(s)) + E
+S′∼p(·|s,a i,π−i(s))
+[γv π
+i (S′)](5)
+= arg max
+ai∈Xi(s,π −i(s))
+qπ
+i (s,a i,π −i(s))(6)
+25
+
+===== PAGE 26 =====
+
+Published as a conference paper at ICLR 2026
+Then, for any player i∈[n] , we define therestricted individual best-response correspondence
+Φi :P sub ⇒P sub
+i as the Cartesian product of individual state best-response correspondences across
+the states restricted toP sub:
+Φi(π) =
+ 
+×
+s∈S
+Φs
+i (π)
+!\
+Psub
+i (7)
+={π i ∈ P sub
+i |π i(s)∈Φ s
+i (π),∀s∈ S}(8)
+Finally, we can define themulti-player best-response correspondence Φ :P sub ⇒P sub as the
+Cartesian product of the individual correspondences, i.e.,Φ(π) .=×i∈[n] Φi(π).
+To show the existence of GMPE, we first want to show that there exists a fixed point π∗ ∈ P sub
+such that π∗ ∈Φ(π ∗). To this end, we need to show that 1. for any π∈ P sub, Φ(π) is non-empty,
+compact, and convex; 2.Φis upper hemicontinuous.
+Take any π∈ P sub. Fix i∈[n],s∈ S , we know that ai 7→q π
+i (s,a i,π −i(s)) is concave over
+Xi(s,π −i(s)), and Xi(s,π −i(s)) is non-empty, convex, and compact by Assumption 2, then by
+Proposition 4.1 of Fiacco & Kyparisis (1986),Φ s
+i (π)is non-empty, compact, and convex.
+Now, notice ×s∈S Φs
+i (π) is compact and convex as it is a Cartesian product of compact, con-
+vex sets. Thus, as Psub is also compact and convex by Assumption 3, we know that Φi(π) =
+×s∈S Φs
+i (π)
+T Psub
+i is compact and convex. By the assumption ofclosure under policy im-
+provementunder Assumption 3, we know that since π∈ P sub, there exists π+ ∈ P sub such
+that
+π+
+i ∈arg max
+π′
+i∈Fmarkov
+i (π−i)
+qπ
+i (s,π ′
+i(s),π −i(s))
+for all s∈ S , and that means π+
+i (s)∈Φ s
+i (π) for all s∈ S . Thus, Φi(π) is also non-empty.
+Since Cartesian product preserves non-emptiness, compactness, and convexity, we can conclude that
+Φ(π) = ×i∈[n] Φi(π)is non-empty, compact, and convex.
+Similarly, fix i∈[n],s∈ S , for any π∈ P sub, since Xi(s,·) is continuous (i.e. both upper and
+lower hemicontinuous), by the Maximum theorem, Φs
+i is upper hemicontinuous. π7→ ×s∈S Φs
+i (π)
+is upper hemicontinuous as it is a Cartesian product of upper hemicontinuous correspondence, and
+consequently, π7→
+
+×s∈S Φs
+i (π)
+T Psub is also upper hemicontinuous. Therefore, Φ is also
+upper hemicontinuous.
+Since Φ(π) is non-empty, compact, and convex for anyπ∈ P sub and Φ is upper hemicontinuous,
+by Fan’s fixed-point theorem Fan (1952),Φadmits a fixed point.
+Finally, say π∗ ∈ P sub is a fixed point of Φ, and we want to show that π∗ is a generalized Markov
+perfect equilibrium (GMPE) of M. Since π∗ ∈Φ(π ∗) = ×i∈[n] Φi(π∗), we know that for all
+i∈[n] , π∗
+i (s)∈Φ s
+i (π∗) = arg maxai∈Xi(s,π ∗
+−i(s)) qπ∗
+i (s,a i,π ∗
+−i(s)). We now show that for any
+i∈[n] , for any πi ∈ F i(π∗
+−i), vπ∗
+i (s)≥v
+(πi,π∗
+−i)
+i (s) for all s∈ S . Take any policy πi ∈ F i(π∗
+−i).
+Note thatπ i may not be Markov, so we denote{π i(h:t)}t∈N ={a (t)
+i }t∈N. Then, for alls (0) ∈ S,
+vπ∗
+i (s(0))
+=q π∗
+i (s(0),π ∗
+i (s(0)),π ∗
+−i(s(0)))
+= max
+ai∈Xi(s(0),π∗
+−i(s(0)))
+qπ∗
+i (s(0),a i,π ∗
+−i(s(0)))
+= max
+ai∈X(s(0),π∗
+−i(s(0)))
+ri(s(0),a i,π ∗
+−i(s(0))) + E
+s(1)∼p(·|s(0),ai,π∗
+−i(s(0)))
+[γv π∗
+i (s(1))]
+≥r i(s(0),a (0)
+i ,π ∗
+−i(s(0))) + E
+s(1)∼p(·|s(0),a(0)
+i ,π∗
+−i(s(0)))
+[γv π∗
+i (s(1))](9)
+26
+
+===== PAGE 27 =====
+
+Published as a conference paper at ICLR 2026
+For any s(0) ∈ S , define v′
+i(s(0)) .=r i(s(0),a (0)
+i ,π ∗
+−i(s(0))) +
+Es(1)∼p(·|s(0),a(0)
+i ,π∗
+−i(s(0)))[γv π∗
+i (s(1))] . Since vπ∗
+i (s)≥v ′
+i(s) for all i∈[n] , s∈ S , we
+have for anys (0) ∈ S
+vπ∗
+i (s(0))
+≥r i(s(0),a (0)
+i ,π ∗
+−i(s(0))) + E
+s(1)∼p(·|s(0),a(0)
+i ,π∗
+−i(s(0)))
+[γv π∗
+i (s(1))]
+≥r i(s(0),a (0)
+i ,π ∗
+−i(s(0))) + E
+s(1)∼p(·|s(0),a(0)
+i ,π∗
+−i(s(0)))
+[γv ′
+i(s(1))]
+≥r i(s(0),a (0)
+i ,π ∗
+−i(s(0)))
++ E
+s(1)∼p(·|s(0),a(0)
+i ,π∗
+−i(s(0)))
+
+γ
+
+ri(s(1),a (1)
+i ,π ∗
+−i(s(1)))
++ E
+s(2)∼p(·|s(1),a(1)
+i ,π∗
+−i(s(1))
+[γv π∗
+i (s(2))]
+
+≥r i(s(0),a (0)
+i ,π ∗
+−i(s(0)))
++ E
+s(1)∼p(·|s(0),a(0)
+i ,π∗
+−i(s(0)))
+
+γ
+
+ri(s(1),a (1)
+i ,π ∗
+−i(s(1)))
++ E
+s(2)∼p(·|s(1),a(1)
+i ,π∗
+−i(s(1))
+[γv ′
+i(s(2))]
+
+... (10)
+≥v
+(πi,π∗
+−i)
+i (s)
+where in Equation (10), we recursively expand v′
+i and eliminate vπ∗
+using Equation (9). We therefore
+conclude that for all statess∈ S, and for alli∈[n],
+vπ∗
+i (s)≥max
+πi∈Fi(π∗
+−i)
+v
+(πi,π∗
+−i)
+i (s).
+Lemma 1.Given an MPG M, a Markov policy profileπ∗ ∈ F markov(π∗) is a GMPE iffϕ(s,π ∗) =
+0, for all statess∈ S. Similarly, a policy profileπ ∗ ∈ F(π ∗)is an GNE iffφ(π ∗) = 0.
+Proof of Lemma 1.We first prove the result for state exploitability.
+(π∗ is a GMPE =⇒ϕ(s,π ∗) = 0 for all s∈ S ): Suppose that π∗ is a GMPE, i.e., for all players
+i∈[n] , vπ∗
+i (s)≥max πi∈Fi(π∗
+−i) v
+(πi,π∗
+−i)
+i (s) for all state s∈ S . Then, for all state s∈ S , we
+have
+∀i∈[n],max
+πi∈Fi(π∗
+−i)
+v
+(πi,π∗
+−i)
+i (s)−v π∗
+i (s) = 0(11)
+Summing up across all playersi∈[n], we get
+ϕ(s,π ∗) =
+X
+i∈[n]
+max
+πi∈Fi(π∗
+−i)
+v
+(πi,π∗
+−i)
+i (s)−v π∗
+i (s) = 0(12)
+(ϕ(s,π ∗) = 0 for all s∈ S=⇒π ∗ is a GMPE): Suppose we have π∗ ∈ F markov(π∗) and
+ϕ(s,π ∗) = 0for alls∈ S. That is, for anys∈ S
+ϕ(s,π ∗) =
+X
+i∈[n]
+max
+πi∈Fi(π∗
+−i)
+v
+(πi,π∗
+−i)
+i (s)−v π∗
+i (s) = 0.(13)
+27
+
+===== PAGE 28 =====
+
+Published as a conference paper at ICLR 2026
+Since for any i∈[n] , π∗
+i ∈ F markov
+i (π∗
+−i), maxπi∈Fmarkov
+i (π∗
+−i) v
+(πi,π∗
+−i)
+i (s)−v π∗
+i ≥v π∗
+i (s)−
+vπ∗
+i (s) = 0. As a result, we must have for all playeri∈[n],
+vπ∗
+i (s) = max
+πi∈F(π ∗
+−i)
+v
+(πi,π∗
+−i)
+i (s),∀s∈ S(14)
+Thus, we can conclude thatπ ∗ is a GMPE.
+Then, we can prove results for exploitability in an analogous way.
+(π∗ is a GNE =⇒φ(π ∗) = 0 ): Suppose that π∗ is a GNE, i.e., for all players i∈[n] ,
+ui(π∗)≥max πi∈Fi(π∗
+−i) ui(πi,π ∗
+−i). Then, we have
+∀i∈[n],max
+πi∈Fi(π∗
+−i)
+ui(πi,π ∗
+−i)−u i(π∗) = 0(15)
+Summing up across all playersi∈[n], we get
+φ(π∗) =
+X
+i∈[n]
+max
+πi∈Fi(π∗
+−i)
+ui(πi,π ∗
+−i)−u i(π∗) = 0(16)
+(φ(s,π ∗) = 0 =⇒π ∗ is a GNE): Suppose we haveπ ∗ ∈ F(π ∗)andφ(π ∗) = 0. That is,
+φ(π∗) =
+X
+i∈[n]
+max
+πi∈Fi(π∗
+−i)
+ui(πi,π ∗
+−i)−u i(π∗) = 0.(17)
+Since for any i∈[n] , π∗
+i ∈ F i(π∗
+−i), maxπi∈Fi(π∗
+−i) ui(πi,π ∗
+−i)−u i(π∗)≥u i(π∗)−u i(π∗) = 0.
+As a result, we must have for all playeri∈[n],
+ui(π∗) = max
+πi∈F(π ∗
+−i)
+ui(πi,π ∗
+−i)(18)
+Thus, we can conclude thatπ ∗ is a GNE.
+Observation 1.Given an MPGM,min π∈F(π) φ(π) = min π∈F(π) maxπ′∈Fmarkov(π) Ψ(π,π ′).
+Proof. The per-player maximum operator can be pulled out of the sum in the definition of state-
+exploitability, because the ith player’s best-response policy is independent of the other players’
+best-response policies, given a fixed policy profileπ:
+∀s∈ S, ϕ(s,π) =
+X
+i∈[n]
+max
+π′
+i∈Fmarkov
+i (π−i)
+v
+(π′
+i,π−i)
+i (s)−v π
+i (s)(19)
+= max
+π′∈Fmarkov(π)
+X
+i∈[n]
+v
+(π′
+i,π−i)
+i (s)−v π
+i (s)(20)
+= max
+π′∈Fmarkov(π)
+ψ(s,π,π ′)(21)
+The argument is analogous for exploitability:
+φ(π) =
+X
+i∈[n]
+max
+π′
+i∈Fmarkov
+i (π−i)
+ui(π′
+i,π −i)−u i(π)(22)
+= max
+π′∈Fmarkov(π)
+X
+i∈[n]
+ui(π′
+i,π −i)−u i(π)(23)
+= max
+π′∈F(π)
+Ψ(π,π ′)(24)
+Lemma 2.Given an MPGM,
+minπ∈F(π) maxπ′∈Fmarkov(π) Ψ(π,π ′) = minπ∈F(π) maxρ∈R Ψ(π,ρ(·,π(·))).
+28
+
+===== PAGE 29 =====
+
+Published as a conference paper at ICLR 2026
+Proof.Fixπ ∗ ∈ F markov(π∗). We want to show that
+max
+π′∈Fmarkov(π∗)
+φ(π∗,π ′) = max
+ρ∈R
+φ(π∗,ρ(·,π(·))).
+DefineP R,π ∗ .={π:s7→ρ(s,π ∗(s))|ρ∈ R} ⊆ P markov.
+First, for all π′ ∈ P R,π ∗
+, π′(s) =ρ(s,π ∗(s))∈ X(s,π ∗(s)), for all s∈ S , by the definition ofR.
+Thus, π′ ∈ F markov(π∗) ={π∈ P markov | ∀s∈ S,π(s)∈ X(s,π ∗(s))}. Therefore, P R,π ∗
+⊆
+Fmarkov(π∗), which implies that maxπ′∈Fmarkov(π∗) φ(π∗,π ′)≥max π′∈P R,π ∗ φ(π∗,π ′) =
+maxρ∈R φ(π∗,ρ(·,π(·))).
+Moreover, for all π′ ∈ F markov(π∗), π′(s)∈ X(s,π ∗(s)), for all s∈ S , by the defi-
+nition of Fmarkov. Define ρ′ such that for all s∈ S , ρ′(s,a) =π ′(s) if a=π ∗(s),
+and ρ′(s,a) =a ′ for some a′ ∈ X(s,a) otherwise. Note that ρ′ ∈ R , since ∀(s,a)∈
+S × A,ρ(s,a)∈ X(s,a) . Thus, as π′(s) =ρ ′(s,π ∗(s)), for all s∈ S , it follows that π′ ∈
+P R,π ∗
+. Therefore, Fmarkov(π∗)⊆ P R,π ∗
+, which implies that maxπ′∈Fmarkov(π∗) φ(π∗,π ′)≤
+maxπ′∈P R,π ∗ φ(π∗,π ′) = maxρ∈R φ(π∗,ρ(·,π(·))).
+Finally, we conclude thatmax π′∈Fmarkov(π∗) φ(π∗,π ′) = maxρ∈R φ(π∗,ρ(·,π(·))).
+Lemma 3.Given a MPGM, if
+1. For any player i∈[n] , a−i ∈ A −i, ai 7→ X i(s,a −i) is non-empty, compact, and convex
+for alls∈ S.
+2. There exists a partition P={P 1,· · ·, P K} of [n] and a directed acyclic graph (DAG)
+G= (P, E) that specifies the precedence relations. For anyPk ∈ P , let anc(Pk) ={P ′
+k ∈
+P |there is a direct pathP ′
+k → · · · →P k} be the set of ancestors of Pk. For any Pk ∈ P ,
+and any player i∈P k, Xi(s,a i,a −i) ={a i ∈ A i |g kl(s,a Pk ,a anc(Pk))≤0for alll}
+for some gkl that is concave in ai,. Note that aPk and aanc(Pk) denotes the action profile
+for all the players in group Pk and action profile for all the players belongs to any ancestor
+groups ofP k.
+Then, there exists parameterization scheme satsifies Assumption 1.
+Proof. For any MPG M that satisfies condition 2, We first construct a feasible joint policyπ(·;ω) by
+projecting raw neural-network outputs onto the feasible sets in a topological order over the DAGG.
+Fix any parameter vectorω. For each playeri∈[n], let
+araw
+i (s) = NNω,i(s)
+denote therawaction output of a neural network at state s. Stack these into a raw joint action
+araw(s) = (araw
+i (s))i∈[n].
+Consider any group Pk with anc(Pk) =∅ . For such groups, the feasibility constraints do not depend
+on the actions of any other groups. By condition 2, for any s, the joint feasible set for players in Pk
+can be written as
+XPk(s) =
+n
+aPk ∈ A Pk
+ gkl(s,a Pk)≤0for alll
+o
+.
+By condition 1 (applied componentwise and using the product structure across players in Pk), XPk(s)
+is non-empty, compact, and convex. Therefore we can define
+aPk(s)≜Π XPk(s)(aPk
+raw(s)),
+whereΠ XPk(s)(·)denotes Euclidean projection onto the convex setX Pk(s).
+Now consider any group Pk with anc(Pk)̸=∅ . By the topological ordering on G, all ancestor groups
+Pj ∈anc(P k)have already been processed, so we have fixed feasible actionsa anc(Pk)(s).
+For fixedsand fixed ancestor actionsa anc(Pk)(s), define the joint feasible set forP k as
+XPk(s,a anc(Pk)(s)) =
+n
+aPk ∈ A Pk
+ gkl(s,a Pk ,a anc(Pk)(s))≤0for alll
+o
+.
+29
+
+===== PAGE 30 =====
+
+Published as a conference paper at ICLR 2026
+Again, by condition 1 and the product structure, this set is non-empty, compact, and convex. We can
+thus define
+aPk(s)≜Π XPk(s,aanc(Pk)(s))(aPk
+raw(s)).
+Proceeding in this way for all groups Pk in a topological order over G yields, for each state s, a
+well-defined joint action profile π(s;ω) =a(s) = (a Pk(s))K
+k=1 such that, by construction, all
+constraints of the form gkl(s,a Pk(s),a anc(Pk)(s))≤0 are satisfied. This means precisely that
+π(s;ω)∈ X(s,π(s;ω))for everys.
+Then, for the dependent policy ρ(·,π(·;ω);σ) , it’s much simpler. Fix any parameterσ. For each
+playeri∈[n], let
+araw
+i (s) = NNσ,i(s)
+denote therawaction output of a neural network at state s. Note that for any player i∈[n] , the
+feasible action set given the minimizer policy Xi(s,π −i(s;ω)) is a fixed, convex set, so we can
+simply project everya raw
+i (s)intoX i(s,π −i(s;ω)through Euclidean projection:
+ρ(s,π(s;ω);σ) =
+
+ΠXi(s,π −i(s;ω) (araw
+i (s))
+
+i∈[n]
+Lemma 4.Given an MPG M and a parameterization scheme (π,ρ,R Ω,R Σ) with ϕ(s,·) differen-
+tiable at ω∈R Ω, for all s∈ S . If ∥∇ω φ(ω)∥= 0 , then ∥∇ω ϕ(s,ω)∥= 0µ -almost surely, for all
+states s∈ S , i.e., µ({s∈ S | ∥∇ ω ϕ(s,ω)∥= 0}) = 1 . Moreover, for any ε >0 and δ∈[0,1] , if
+supp(µ) =S and ∥∇ω φ(ω)∥ ≤ε , then with probability at least 1−δ , ∥∇ω ϕ(s,ω)∥ ≤ ε/δ, for all
+statess∈ S.
+Proof.First, using Jensen’s inequality, by the convexity of the2-norm∥·∥, we have:
+E
+s∼µ
+h
+∥∇ω ϕ(s,ω)∥
+i
+≤
+ E
+s∼µ
+h
+∇ω ϕ(s,ω)
+i
+=
+∇ω E
+s∼µ
+[ϕ(s,ω)]
+
+=∥∇ ω φ(ω)∥.
+The first claim follows directly from the fact that for all s∈ S , ∥∇ω φ(s,ω)∥≥0 , and hence for
+the expectation Es∼µ
+h
+∥∇ω φ(s,ω)∥
+i
+to be equal to 0, its value should be equal to zero on a set of
+measure 1.
+Now, for the second part, by Markov’s inequality, we have: P
+
+∥∇ω ϕ(s,ω)∥ ≥ ε/δ
+
+≤
+Es∼µ
+h
+∥∇ω ϕ(s,π)∥
+i
+ε/δ ≤ εε/δ =δ.
+Lemma 5.Let M be an MPG with initial state distribution µ. Given policy parameter ω∈R Ω, for
+any state distribution υ∈∆(S) , if both ϕ(υ,·) and φ(·) are differentiable at ω, then ∥∇ϕ(υ,ω)∥≤
+Cbr(π(·;ω), µ, υ)∥∇φ(ω)∥ . In particular, for any s∈ S , if υs is the Dirac distribution on S
+centered ats, then∥∇ϕ(s,ω)∥≤C br(π(·;ω), µ, υ s)∥∇φ(ω)∥.
+Proof. In this proof, for any i∈[n] , we define σi(ω) =ρ i(·,π(·;ω);σ) as player i’s policy in the
+policy profile σ(ω) =ρ(·,π(·;ω);σ) . Similarly, we define ωi =π i(·;ω) as player i’s policy in
+the policy profileω=π(·;ω).
+30
+
+===== PAGE 31 =====
+
+Published as a conference paper at ICLR 2026
+Given a policy parametrization scheme (π,ρ,R Ω,R Σ), consider any two parameters ω∈R Ω,σ∈
+RΣ, and any two initial state distributionsµ, υ∈∆(S), we know that
+∇ω ψ(υ,ω,σ)
+ (25)
+=
+
+∇ω
+X
+i∈[n]
+ui(σi(ω),ω −i)−u i(ω)
+
+(26)
+=
+
+X
+i∈[n]
+∇ω(ui(σi(ω),ω −i)−u i(ω))
+
+(27)
+=
+
+X
+i∈[n]
+∇ω
+
+E
+s′∼δ
+(σi(ω),ω −i)
+υ
+s∼δ
+ω
+υ
+
+ri(s′,ρ i(s′,π(s;ω);σ),π −i(s′;ω)−r i(s,π(s;ω))
+
+
+
+
+(28)
+=
+
+X
+i∈[n]
+E
+s′∼δ
+(σi(ω),ω −i)
+υ
+s∼δ
+ω
+υ
+
+∇a−i
+q
+σi(ω),ω −i
+i (s′,ρ i(s′,π(s ′;ω);σ),π −i(s′;ω))∇ ω
+ 
+ρi(s′,π −i(s′;ω);ω),π(s ′;ω)
+
+− ∇a qω
+i (s,π(s;ω))∇ ω π(s;ω)
+ (29)
+≤max
+i∈[n]
+max
+s′,s∈S
+δ
+(σi(ω),ω −i)
+υ (s′)δω
+υ (s)
+δ
+(σi(ω),ω −i)
+µ (s′)δω
+µ (s)
+E
+s′∼δ
+(σi(ω),ω −i)
+µ
+s∼δ
+ω
+µ
+
+∇a−i
+q
+σi(ω),ω −i
+i (s′,ρ i(s′,π(s ′;ω);σ),π −i(s′;ω))
+∇ω
+ 
+ρi(s′,π −i(s′;ω);ω),π(s ′;ω)
+
+− ∇a qω
+i (s,π(s;ω))∇ ω π(s;ω)
+ (30)
+≤max
+i∈[n]
+max
+s′,s∈S
+δ
+(σi(ω),ω −i)
+υ (s′)δω
+υ (s)
+δ
+(σi(ω),ω −i)
+µ (s′)δω
+µ (s)
+∇ω
+h
+v
+σi(ω),ω −i
+i (µ)−v ω
+i (µ)
+i (31)
+≤
+ 1
+1−γ
+2
+max
+i∈[n]
+max
+s′,s∈S
+δ
+(σi(ω),ω −i)
+υ (s′)δω
+υ (s)
+µ(s′)µ(s)
+∇ω ψ(µ,ω,σ)
+ (32)
+=
+ 1
+1−γ
+2
+max
+i∈[n]
+
+δ
+(σi(ω),ω −i)
+υ
+µ
+
+∞
+
+δω
+µ
+µ
+
+∞
+∇ω ψ(µ,ω,σ)
+ (33)
+where Equation (29) and Equation (31) are obtained by deterministic policy gradient theorem Silver
+et al. (2014), and Equation (32) is due to the fact thatδ ω
+µ (s)≥(1−γ)µ(s)for anyπ∈ P,s∈ S.
+Given condition (1) of Assumption 5, fix any ω∈R Ω, there exists σ∗ ∈R Σ s.t. for all i∈[n] ,
+s∈ S:
+qω
+i (s,ρ i(s,π(s;ω);σ ∗),π −i(s;ω)) = max
+π′
+i∈Fi(π(·;ω))
+qω
+i (s,π ′
+i(s),π −i(s;ω)).
+Thus, ϕ(s,ω) =ψ(s,ω,σ ∗) for all s∈ S . Hence, plugging in the optimal best-response policy
+σ=σ ∗, we obtain that
+∥∇ω ϕ(υ,ω)∥ ≤
+ 1
+1−γ
+2
+max
+i∈[n]
+
+δ
+(σ∗
+i (ω),ω −i)
+υ
+µ
+
+∞
+
+δω
+µ
+µ
+
+∞
+∥∇ω ϕ(µ,ω)∥(34)
+≤
+ 1
+1−γ
+2
+max
+i∈[n]
+max
+π′
+i∈Φi(π−i(·;ω))
+
+δ
+(π′
+i,π−i(·;ω))
+υ
+µ
+
+∞
+
+δω
+µ
+µ
+
+∞
+∥∇ω ϕ(µ,ω)∥(35)
+where eq. (35) is due to the fact thatσ ∗
+i (ω)∈Φ i(π−i(·;ω)).
+Assumption 4(Lipschitz Smooth Payoffs).Given a Markov pseudo-game M and a parameterization
+scheme (π,ρ,R Ω,R Σ), assume 1. RΩ and RΣ are non-empty, compact, and convex, 2.ω7→π(s;ω)
+31
+
+===== PAGE 32 =====
+
+Published as a conference paper at ICLR 2026
+is twice continuously differentiable, for all s∈ S , and σ7→ρ(s,a;σ) is twice continuously
+differentiable, for all (s,a)∈ S × A ; 3. a7→r(s,a) is twice continuously differentiable, for all
+s∈ S; 4.a7→p(s ′ |s,a)is twice continuously differentiable, for alls,s ′ ∈ S.
+Assumption 5(Gradient Dominance Conditions).Given a Markov pseudo-game M together
+with a parameterization scheme (π,ρ,R Ω,R Σ), assume 1. (Closure under policy improve-
+ment) For each ω∈R Ω, there exists σ∈R Σ s.t. qω
+i (s,ρ i(s,π(s;ω);σ),π −i(s;ω)) =
+maxπ′
+i∈Fi(π(·;ω)) qω
+i (s,π ′
+i(s),π −i(s;ω)) for all i∈[n] , s∈ S . 2. (Concavity of action-value)
+σ7→q ω′
+i (s,ρ i(s,π −i(s;ω);σ),π −i(s;ω))is concave, for alls∈ Sandω,ω ′ ∈R Ω.
+Theorem 2.2(Detailed Statement).Given an MPG M and a parameterization scheme
+(π,ρ,R Ω,R Σ) satisfying Assumption 1, assume Assumptions 2, 4, and 5 hold. For any δ >0 ,
+set ε=δ∥C br(·, µ,·)∥ −1
+∞ . If Algorithm 1 is run with inputs that satisfy for all t∈[T] ,
+ηω ≍
+ϵ4
+ ∂δ π∗
+µ /∂µ
+
+∞
+/1−γ
+!2
+ℓ3
+∇Ψ
+
+ℓ2
+∇Ψ+ς2σ
+
+(ℓΨ/ℓ∇Ψ+1)
+2 , ησ ≍
+ε8
+ ∂δ π∗
+µ /∂µ
+
+∞
+/1−γ
+!4
+ℓ5
+∇Ψ ℓΨ(ℓΨ/ℓ∇Ψ+1)
+4
+ℓ2
+Ψ+ς2σ
+3/2 ∧ ε2
+ℓ∇Ψ
+
+ℓ2
+Ψ+ς2σ
+, and T≥
+
+(1−γ)/
+∂δ π∗
+µ /∂µ
+
+∞
++ ℓΨ/2ℓ∇Ψ
+−1 ℓΨdiam(RΩ×RΣ)
+ε2ηω
+, then there exists k≤T s.t. ω(T)
+best =ω (k) is an
+(ε, ε/2ℓΨ)-stationary point of exploitability, i.e., there existsω ∗ ∈R Ω s.t.∥ω (T)
+best −ω ∗∥≤ ε/2ℓΨ and
+minh∈Dφ(ω ∗)∥h∥≤ε . And, for any distribution υ∈∆(S) , if ϕ(υ,·) is differentiable at ω∗, then
+∥∇ω φ(υ,ω ∗)∥≤δ, i.e.,ω (T)
+best is an(ε, δ)-stationary point of expected state exploitabilityϕ(υ,·).
+Proof. As is common in the optimization literature (see, for instance, Davis et al. (2018)), we consider
+the Moreau envelope of the exploitability, which we simply call theMoreau exploitability, i.e.,
+˜φ(ω).= min
+ω′∈RΩ
+n
+φ(ω′) +ℓ ∇ψ ∥ω−ω ′∥2o
+.
+Similarly, we also consider thestate Moreau exploitability, i.e., the Moreau envelope of the state
+exploitability:
+˜ϕ(s,ω) .= min
+ω′∈RΩ
+n
+ϕ(s,ω ′) +ℓ ∇ψ ∥ω−ω ′∥2o
+.
+We recall that in these definitions, by our notational convention, ℓ∇ψ ≥0 , refers to the Lipschitz-
+smoothness constants of the state exploitability which in this case we take to be the largest across
+all states, i.e., for all s∈ S , (ω,σ)7→ψ(s,ω,σ) is ℓ∇ψ -Lipschitz-smooth, respectively, and
+which we note is guaranteed to exist under Assumption 4. Further, we note that since Ψ(ω,σ) =
+Es∼µ [ψ(s,ω,σ)]is a weighted average ofψ,(ω,σ)7→Ψ(ω,σ)is alsoℓ ∇ψ -Lipschitz-smooth.
+We invoke Theorem 2 of Daskalakis et al. (2020). Although their result is stated for gradient-
+dominated-gradient-dominated functions, their proof applies in the more general case of non-convex-
+gradient-dominated functions.
+First, Assumption 4 guarantees that the cumulative regret Ψ is Lipschitz-smooth w.r.t. (ω,σ) .
+Moreover, under Assumption 4, which guarantees thatσ7→q ω′
+i (s,ρ i(s,π −i(s;ω);σ),π −i(s;ω))
+is continuously differentiable for all s∈ S and ω,ω ′ ∈R Ω, and Assumption 5, we have that Ψ
+is
+∂δ π∗
+µ /∂µ
+
+∞
+/1−γ
+
+-gradient-dominated in σ, for all ω∈R Ω, by Theorems 2 and 4 of Bhandari
+& Russo (2019). Finally, under Assumption 4, since the policy, the reward function, and the
+transition probability function are all Lipschitz-continuous,bu,bΨ, and hence bG are also Lipschitz-
+continuous, sinceSandAare compact. Their variance must therefore be bounded, i.e., there exists
+ςω , ςσ ∈R s.t. Eh,h ′[dGω(ω,σ;h,h ′)− ∇ ωΨ(ω,σ;h,h ′)]≤ς ω and Eh,h ′[dGσ(ω,σ;h,h ′)−
+∇σΨ(ω,σ;h,h ′)]≤ς σ .
+Hence, under our assumptions, the assumptions of Theorem 2 of Daskalakis et al. are satisfied.
+Therefore, 1/T+1
+PT
+t=0∥∇eφ(ω(t))∥≤ε . Taking a minimum across all t∈[T] , we conclude∇eφ(ω(T)
+best)
+ ≤ε.
+32
+
+===== PAGE 33 =====
+
+Published as a conference paper at ICLR 2026
+Then, by the Lemma 3.7 of Lin et al. (2020), there exists someω∗ ∈R Ω such that ∥ω(T)
+best −ω∗∥≤ ε
+2ℓΨ
+and ω∗ ∈R Ω
+ε
+.={ω∈R Ω | ∃α∈ Dφ(ω),∥α∥≤ε} . That is, ω(T)
+best is a (ε, ε
+2ℓΨ
+)-stationary point of
+φ.
+Furthermore, if we assume thatϕ(δ,·)is differentiable atω ∗ for any state distributionδ∈∆(S),φ
+is also differentiable at ω∗. Hence, by the proof of Lemma 5, we know that for any state distribution
+υ∈∆(S),
+∥∇ω ϕ(υ,ω)∥ ≤max
+σ∗∈arg maxσ∈RΣ ψ(υ,ω,σ)
+∥∇ω ψ(υ,ω,σ ∗)∥(36)
+≤max
+i∈[n]
+max
+σ∗∈arg maxσ∈RΣ ψ(υ,ω,σ)
+(37)
+ 1
+1−γ
+2
+δ
+σ∗
+i (ω),ω −i
+υ
+µ
+
+∞
+
+δω
+υ
+µ
+
+∞
+∥∇ωΨ(ω,σ ∗)∥(38)
+=C br(ω, µ, υ)∥∇ ωΨ(ω,σ ∗)∥(39)
+1
+Cbr(ω, µ, υ) ∥∇ω ϕ(υ,ω)∥≤ ∥∇ ωΨ(ω,σ ∗)∥(40)
+Therefore,
+ω∗ ∈R Ω
+ε
+.={ω∈R Ω | ∃α∈ Dφ(ω),∥α∥≤ε}(41)
+⊇ {ω∈R Ω | ∃σ ∗ ∈arg max
+ω∈RΩ
+Ψ(ω,σ)s.t.∥∇ ωΨ(ω,σ ∗)∥≤ε}(42)
+⊇ {ω∈R Ω | 1/Cbr(ω,µ,υ)∥∇ ω ϕ(υ,ω)∥≤ε}(43)
+={ω∈R Ω | ∥∇ ω ϕ(υ,ω)∥≤δ}(44)
+Therefore, we can conclude that there existsω∗ such that ∥ω(T)
+best −ω ∗∥≤ ε
+2ℓΨ
+and ∥∇ω ϕ(υ,ω)∥≤δ
+for anyυ. Thus,ω (T)
+best is a(ε, δ)-stationary point ofϕ(υ,·)for anyυ∈∆(S).
+D.2 OMITTEDASSUMPTIONS, RESULTS,ANDPROOFS FROMSECTION3
+Assumption 6.Given an infinite horizon Markov exchange economyI, assume for alli∈[n],
+1.X,Y,E, are non-empty, closed, convex, withEadditionally bounded;
+2.(θ i,x i)7→r i(xi;θ i) is continuous and concave, and (s,y i)7→p(s ′ |s,y i,y −i) is
+continuous and stochastically concave, for alls ′ ∈ Sandy −i ∈ Y −i;
+3. for alle i ∈ E i, the correspondence
+(p,q)⇒B i(ei,p,q)∩
+
+
+(xi,y i)
+
+X
+i∈[n]
+xi ≤
+X
+i∈[n]
+ei,
+X
+i∈[n]
+yi ≤0 m,(X,Y)∈ X × Y
+
+
+
+is continuous21 and non-empty, convex, and compact, for allp∈∆ m andq∈R l;22
+4. (no saturation) there exists an x+
+i ∈ X i s.t. ri(x+
+i ;θ i)> r i(xi;θ i), for all xi ∈ X i and
+θi ∈ T i.
+21One way to ensure this condition holds is to assume that for all s= (o,E,Θ)∈ S , returns from assets
+are positive, i.e., Ro ≥0 ml, and for all consumers i∈[n] , there exists (xi,y i)∈ X i × Yi, s.t. xi <e i and
+yi <0.
+22One way to ensure this condition holds is to assume that for all s= (o,E,Θ)∈ S , returns from assets are
+positive, i.e.,R o ≥0 ml, andX,Yare bounded from below.
+33
+
+===== PAGE 34 =====
+
+Published as a conference paper at ICLR 2026
+5. (uniform solvency / borrowing limit) For each consumer i∈[n] , there exists a con-
+stant 0< M i <∞ such that for all admissiable (normalized) asset prices q∈ Q .=
+[0,max E∈E
+P
+i∈[n]
+P
+j∈[m] eij]l and all portfolioy i ∈ Y i,
+yi ·q≥ −M i.
+That is, the market value of asset positions is uniformly bounded below.
+Theorem 3.1.Consider an infinite horizon MEE I. Under Assumption 6, the set of RRE of I is
+equal to the set of GMPE of the associated exchange economy MPGM.
+Proof. Let π∗ = (X ∗,Y ∗,p ∗,q ∗) :S → X × Y × P × Q be an GMPE of the Radner Markov
+pseudo-gameMassociated withI. We want to show that it is also an RRE ofI.
+First, we want to show that π∗ is Markov perfect for all consumers. We can make some easy
+observations: the state value for the player i∈[n] in the Radner Markov pseudo-game at state s∈ S
+induced by the policyπ ∗
+vπ∗
+i (s) = E
+H∼ν π∗
+" ∞X
+t=0
+γtr′(S(t), A(t))|S (0) =s)
+#
+(45)
+= E
+H∼ν π∗
+" ∞X
+t=0
+γtri(x∗
+i (S(t)); Θ(t)
+i )|S (0) =s)
+#
+(46)
+is equal to the consumption state value induced by(X ∗,Y ∗,p ∗,q ∗)
+v(X ∗,Y ∗,p∗,q∗)
+i (s) .= E
+H∼ν (X∗ ,Y ∗ ,p∗ ,q∗)
+" ∞X
+t=0
+γtri
+
+x∗
+i (H:t); Θ(t)
+
+|S (0) =s
+#
+.(47)
+asx ∗
+i is Markov. Sinceπ ∗ is a GMPE, we know that for anyi∈[n]:
+(x∗
+i ,y ∗
+i )∈arg max
+(xi,yi):S→X i×Yi:∀s∈S,
+(xi,yi)(s)∈B i(ei,p∗(s),q ∗(s))
+n
+v
+(xi,x∗
+−i,yi,y∗
+−i,p∗,q∗)
+i (s)
+o
+for alls∈ S, so(X ∗,Y ∗,p ∗,q ∗)is Markov perfect.
+Next, we want to show that (X ∗,Y ∗,p ∗,q ∗) satisfies the Walras’s law. First, we show that for any
+i∈[n] , s∈ S , x∗
+i (s)·p ∗(s) +y ∗
+i (s)·q ∗(s)−e i ·p ∗(s) = 0. By way of contradiction, assume
+that there exists some i∈[n] , s∈ S such that x∗
+i (s)·p ∗(s) +y ∗
+i (s)·q ∗(s)−e i ·p ∗(s)̸= 0 . Note
+that (x∗
+i (s),y ∗
+i (s))∈ B ′(s,a −i) =B(e i,p ∗(s),q ∗(s)) ={(x i,y i)∈ X i × Yi |x i ·p ∗(s) +y i ·
+q∗(s)≤e i ·p ∗(s)}, so we must have x∗
+i (s)·p ∗(s) +y ∗
+i (s)·q ∗(s)−e i ·p ∗(s)<0 . By the
+(no saturation) condition of Assumption 6, there exists x+
+i ∈ X i s.t. ri(x+
+i ;θ i)> r i(x∗
+i (s);θ i).
+Moreover, since xi 7→r i(xi;θ i) is concave, for any 0< t <1 , ri(tx+
+i + (1−t)x ∗
+i (s);θ i)>
+ri(x∗
+i (s);θ i). Since x∗
+i (s)·p ∗(s) +y ∗
+i (s)·q ∗(s)−e i ·p ∗(s)<0 , we can pick t small enough
+such that x′
+i =tx +
+i + (1−t)x ∗
+i (s) satisfies x
+′
+i(s)·p ∗(s) +y ∗
+i (s)·q ∗(s)−e i ·p ∗(s)≤0 but
+x′
+i ∈ X i s.t.r i(x+
+i ;θ i)> r i(x∗
+i (s);θ i). Thus,
+qπ∗
+i (s,x ′
+i,x ∗
+−i(s),Y ∗(s),p ∗(s),q ∗(s))(48)
+=r ′
+i(s,x ′
+i,x ∗
+−i(s),Y ∗(s),p ∗(s),q ∗(s)) + E
+S′∼p(S′|s,Y ∗(s))
+[γv π∗
+i (S′)](49)
+=r i(x′
+i;θ i) + E
+S′∼p(S′|s,Y ∗(s))
+[γv π∗
+i (S′)](50)
+> r i(x∗
+i (s);θ i) + E
+S′∼p(S′|s,Y ∗(s))
+[γv π∗
+i (S′)](51)
+=q π∗
+i (s,X ∗(s),Y ∗(s),p ∗(s),q ∗(s))(52)
+This contradicts that fact that π∗ is a GMPE since an optimal policy is supposed to be greedy optimal
+(i.e., maximize the action-value function of each player over its action space at all states) respect to
+optimal action value function. Thus, we know that for all i∈[n] , s∈ S , x∗
+i (s)·p ∗(s) +y ∗
+i (s)·
+34
+
+===== PAGE 35 =====
+
+Published as a conference paper at ICLR 2026
+q∗(s)−e i ·p ∗(s) = 0. Summing across the buyers, we get p∗(s)·
+P
+i∈[n] x∗
+i (s)− P
+i∈[n] ei
+
++
+q∗(s)·
+P
+i∈[n] y∗
+i (s)
+
+= 0for anys∈ S, which is the Walras’ law.
+Finally, we want to show that (X ∗,Y ∗,p ∗,q ∗) is feasible. We first show thatP
+i∈[n] x∗
+i (s)− P
+i∈[n] ei ≤0 m for any s∈ S . We proved that for any state s∈
+S, r′
+n+1(s,X ∗(s),Y ∗(s),p ∗(s),q ∗(s)) =p ∗(s)·
+P
+i∈[n] x∗
+i (s)− P
+i∈[n] ei
+
++q ∗(s)·P
+i∈[n] y∗
+i (s)
+
+= 0 , which implies vπ∗
+n+1(s) = 0 . For any j∈[m] , consider a p:S → P
+defined by p(s) =j j for all s∈ S and a q:s→ Q defined by q(s) =0 l for all s∈ S . Then, we
+know that
+0 =v π∗
+n+1 (53)
+=q π∗
+n+1(s,X ∗(s),Y ∗(s),p ∗(s),q ∗(s))(54)
+≥q π∗
+n+1(s,X ∗(s),Y ∗(s),p(s),q(s))(55)
+=r ′
+n+1(s,X ∗(s),Y ∗(s),p(s),q(s)) + E
+S′∼p(S′|s,Y ∗(s))
+[γv π∗
+i (S′)](56)
+=j j ·
+
+X
+i∈[n]
+x∗
+i (s)−
+X
+i∈[n]
+ei
+
+ ∀j∈[m](57)
+=
+X
+i∈[n]
+x∗
+ij(s)−
+X
+i∈[n]
+eij ∀j∈[m](58)
+Thus, we know that P
+i∈[n] x∗
+i (s)− P
+i∈[n] ei ≤0 m for any s∈ S . Finally, we show thatP
+i∈[n] y∗
+i (s)≤0 l for all s∈ S . By way of contradiction, suppose that for some asset k∈[l] , and
+some state s∈ S ,P
+i∈[n] y∗
+ik(s)>0 . Then, the auctioneer can increase its cumulative payoff by
+increasingq ∗
+k(s), which contradicts the definition of a GMPE.
+Therefore, we can conclude thatπ ∗ = (X ∗,Y ∗,p ∗,q ∗) :S → X × Y × P × Qis a RRE ofI.
+Moreover, in an infinite-horizon Markov economies economy, agents may a priori finance consump-
+tion via a Ponzi scheme by rolling over an ever-growing debt position. Assumption 6.(5) rules out
+this pathology by imposing auniform solvency bound: for each consumer i∈[n] , the market value
+of any admissible portfolio is bounded below uniformly over admissible asset prices q∈ Q , i.e.,
+q·y i ≥ −M i for all yi ∈ Y i. As a consequence, along any feasible (in particular equilibrium)
+path we have γT q(s(T) )·y i(s(T) )≥ −γ T Mi →0 , which is the standard transversality/no-Ponzi
+implication in the discounted infinite-horizon setting. This ensures the equilibrium concept ex-
+cludes Ponzi-financed allocations and allows the existence argument to proceed without degenerate
+unbounded-debt strategies.
+Corollary 2.Under Assumption 6, the set of RRE of an infinite horizon MEE is non-empty.
+Proof. For any infinite horizon Markov exchange economyI for which Assumption 6 holds, consider
+the associated exchange economy Markov pseudo-game M. By the definition of exchange economy
+Markov pseudo game, we can see that the transition functions set in the game are all stochastically
+concave and as such give rise action-value functions which are concave in the actions each of player
+Atakan (2003a), and it is easy to verify that the game also satisfies all conditions that guarantee the
+existence of a GMPE (see Section 4 of Atakan (2003a) for detailed proofs). Hence, by Theorem 2.1
+which guarantees the existence of GMPE in Markov pseudo-game, we can conclude that there exists
+an RRE(X ∗,Y ∗,p ∗,q ∗)in any Radner economyI.
+Theorem 3.2.Given an infinite horizon MEE I for which Assumption 6 holds, and the associated
+exchange economy MPG M. If (π,ρ,R Ω,R Σ) is a parametrization scheme for M such that
+Assumptions 4 and 5 hold, then the convergence results in Theorem 2.2 hold, meaning Algorithm 1
+converges to a point in the neighborhood of a point that approximately satisfies the necessary
+conditions of a GMPE in M, which is likewise a point that approximately satisfies the necessary
+35
+
+===== PAGE 36 =====
+
+Published as a conference paper at ICLR 2026
+conditions of an RRE of I. Moreover, beyond its finite-time guarantees, in the limit, Algorithm 1
+converges to a point that satisfies these conditions exactly.
+Proof. In the proof of Theorem 3.1, we can observe that, for any infinite horizon Markov exchange
+economy I and its associated exchange economy Markov pseudo-game M, the exploitability of
+an outcome (X,Y,p,q) in I is equivalent to the exploitability of a policy π= (X,Y,p,q) in
+M. Similarly, the state exploitability of an outcome (X,Y,p,q) in I is equivalent to the state
+exploitability of a policyπ= (X,Y,p,q)inMgiven any states∈s.
+Therefore, this results follows readily from Theorem 2.2.
+E EXPERIMENTS
+E.1 NEURALPROJECTIONMETHOD
+The projection method Judd (1992), also known as the weighted residual methods, is a numerical
+technique often used to approximate solutions to complex economic models, particularly those
+involving dynamic programming and dynamic stochastic general equilibrium (DSGE) models. These
+models are common in macroeconomics and often don’t have analytical solutions due to their non-
+linear, dynamic, and high-dimensional nature. The projection method helps approximate these
+solutions by projecting the problem into a more manageable, lower-dimensional space.
+The main idea of the projection method is to express equilibrium of the dynamic economic model
+as a solution to a functional equation D(f) =0 , where f:S →R m is a function that represent
+some unknown policy, D: (S →R m)→(S →R n), and 0 is the constant zero function. Some
+classic examples of the operator D includes Euler equations and Bellman equations. A canonical
+project method consists of four steps: 1) Define a set of basis functions {ψi :S →R m}i∈[n] and
+approximate each each function f∈ F through a linear combination of basis functions: ˆf(·;θ) =Pn
+i=1 θiψi(·); 2) Define a residual equation as a functional equation evaluated at the approximation:
+R(·;θ) .=D( ˆf(·;θ)) ; 3) Choose some weight functions {wi :S →R} i∈[p] over the states and find
+θ that solves F(θ) .=
+R
+S wi(s)R(s;θ)ds= 0 for all i∈[p] . This gets the residual “close" to zero
+in the weighted integral sense; 4) Simulate the optimal decision rule based on the chosen parameter
+θand basis functions.
+Recently, the neural projection method was developed to extend the traditional projection method
+Maliar et al. (2021); Azinovic et al. (2022); Sauzet (2021). In the neural projection method, neural
+networks are used as the functional approximators for policy functions instead of traditional basis
+function approximations. In this section, we show how we can approximate generalized Markov
+perfect equilibrium of Markov pseudo-game, and consequently Recursive Radner Equilibrium of
+infinite-horizon Markov exchange economies, through the neural projection method.
+Assumption 7.Given a Markov pseudo-game M, assume that 1. for any i∈[n] , s∈ S , a−i ∈ A −i,
+Xi(s,a −i) .={a i ∈ A i |h ic(s,a i,a −i)≥0for allc∈[d]} for a collection ofconstraint functions
+{hic :S × A |c∈[d]}, wherea i 7→h ic(s,a i,a −i)is concave for everyc∈[d].
+Theorem E.1.Let M be a Markov pseudo-game that satisfies Assumption 7. For any policy profile
+π∈ F markov, π is a GMPE if and only if there exists Lagrange multiplier policy λ:S →R n×d
++
+such that(π,λ)solves the following functional equation: for alli∈[n],s∈ S,
+0∈∂ ai qπ
+i (s,π i(s),π −i(s)) +
+X
+c∈[d]
+λic(s)∂ai hic(s,π i(s),π −i(s))(59)
+∀c∈[d],0 =λ ic(s)hic(s,π i(s),π −i(s))(60)
+∀c∈[d],0≤h ic(s,π i(s),π −i(s))(61)
+and for alli∈[n],s∈ S,
+vπ
+i (s) =q π
+i (s,π i(s),π −i(s))(62)
+36
+
+===== PAGE 37 =====
+
+Published as a conference paper at ICLR 2026
+Proof. First, we know that a policy profile π∈ F markov is a GMPE if and only if it satisfies the
+following generalized Bellman Optimality equations, i.e., for alli∈[n],s∈ S,
+vπ
+i (s) = max
+ai∈Xi(s,π −i(s))
+ri(s,a i,π −i(s)) +γE s′∼p(·|s,a i,π−i(s))[vπ
+i (s′)](63)
+= max
+ai∈Xi(s,π −i(s))
+qπ
+i (s,a i,π −i(s))(64)
+Then since ai 7→q π
+i (s,a i,π −i(s)) is concave over Xi(s,π −i(s)) by Assumption 2, the KKT
+conditions provides sufficient and necessary optimality conditions for the constrained maximization
+problem
+max
+ai∈Xi(s,π −i(s))
+qπ
+i (s,a i,π −i(s))(65)
+That is, a∗
+i ∈ X i(s,π −i(s)) is a solution to eq. (65) if and only if there exists {λ∗
+ic :S →R +}c∈[d]
+s.t.
+0∈∂ ai qπ
+i (s,a ∗
+i ,π −i(s)) +
+X
+c∈[d]
+λ∗
+ic(s)∂ai hic(s,a ∗
+i ,π −i(s))(66)
+∀c∈[d],0 =λ ∗
+ic(s)hic(s,a ∗
+i ,π −i(s))(67)
+∀c∈[d],0≤h ic(s,a ∗
+i ,π −i(s))(68)
+Therefore, we can conclude that π∈ F markov is a GMPE if and only if there exists {λic :S →
+R+}i∈[n],c∈[d] s.t. for alli∈[n],s∈ S,
+0∈∂ ai qπ
+i (s,π i(s),π −i(s)) +
+X
+c∈[d]
+λi,c(s)∂ai hic(s,π i(s),π i(s))(69)
+∀c∈[d],0 =λ ic(s)hic(s,π i(s),π i(s))(70)
+∀c∈[d],0≤h ic(s,π i(s),π −i(s))(71)
+and for alli∈[n],s∈ S,
+vπ
+i (s) =q π
+i (s,π i(s),π −i(s))(72)
+Therefore, for a policy profile π∈ F markov and a Lagrange multiplier policy λ:S →R n×d
++ ,
+consider thetotal first-order violation
+Ξfirst-order(π,λ) =
+X
+i∈[n]
+
+Z
+s∈S
+∂ai qπ
+i (s,π i(s),π −i(s)) +
+X
+c∈[d]
+λi,c(s)∂ai hic(s,π i(s),π −i(s))ds
+
+2
+2
+(73)
+and theaverage Bellman error
+ΞBellman(π,λ) =
+X
+i∈[n]
+
+Z
+s∈S
+vπ
+i (s)−q π
+i (s,π i(s),π −i(s))ds
+
+2
+2
+.(74)
+We can directly approximate the GMPE through minimizing the sum of these two errors.
+Typically, approximating the GMPE using the neural projection method requires optimizing both
+the policy profile and the Lagrange multiplier policy. However, in exchange economy Markov
+pseudo-games, we derive a closed-form solution for the optimal Lagrange multiplier, allowing us to
+focus solely on optimizing the policy profile.
+E.2 MORERESULTS
+E.3 IMPLEMENTATIONDETAILS
+Deterministic Case Training DetailsFor deterministic transition probability case, for each reward
+function class we randomly sampled one economy with 10 consumers, 10 commodities, 1 asset, and 5
+37
+
+===== PAGE 38 =====
+
+Published as a conference paper at ICLR 2026
+Figure 2: Normalized Metrics for Economies with Deterministic Transition Probability Function
+Figure 3: Average Commodity Expenditure Share for
+Different Utility Structures
+Figure 4: Average Commodity Expenditure Share for
+Different Discount Rate
+Figure 5: Larger Economies with Stochastic Transition Functions
+38
+
+===== PAGE 39 =====
+
+Published as a conference paper at ICLR 2026
+world state. The asset return matrix R is sampled in a way such that rokj ∼U([0.5,1.1]) for all o, k,
+and j. Moreover, we set the length of the stochastic process to be 30. For the initial state, we sample
+each consumer’s endowmentei ∼U([0.01,0.1]) m and normalized so that the total endowment of
+each commodity add up to 1. We also sample each consumer’s type θi ∼U([1.0,5.0]) m, and set
+the world state to be 0. The transition probability function p is defined as p(s′ |s,Y) = 1 for all
+s(o,E,Θ)wheres ′ = (o′,E ′,Θ ′)is defined aso ′ = 0,E ′ = 0.01·1 n×m, andΘ ′ =Θ.
+Then, for both GAPNets method and neural projection method, we run 1000 episodes for each
+learning rate candidate in a grid search manner and measure the performance in terms of minimizing
+total first-order violation and average Bellman error. Finally, we pick the best hyperparameter for the
+final experiments.
+In the final experiments, we run GAPNets for 2000 episodes using learning rates ηω = 1×
+10−5,η σ = 1×10 −5 for the linear economy, ηω = 1×10 −5,η σ = 1×10 −5 for the Cobb-Douglas
+economy, and ηω = 1×10 −5,η σ = 1×10 −5 for the Leontief economy. Similarly, we ran neural
+projection method for 2000 episodes using learning rates ηω = 1×10 −4 for the linear economy,
+ηω = 2.5×10 −5 for the Cobb-Douglas economy, and ηω = 1×10 −4 for the Leontief economy.
+In this process, we compute the exploitability of computed policy profile through gradient ascent
+of the adversarial network. In specific, we ran 1000 episodes of gradient ascent with learning rate
+ησ = 5×10 −5 for the linear economy, ησ = 1×10 −4 for the Cobb-Douglas economy, and
+ησ = 1×10 −4 for the Leontief economy.
+Next, for each economy, we randomly sample 50 policy profiles and record their total first-order
+violations, average Bellman errors, and exploitabilities. Finally, we normalize the results by the
+average of the sampled values.
+Stochastic Case Training DetailsFor stochastic transition probability case, for each reward
+function class we randomly sampled one economy with 10 consumers, 10 commodities, 1 asset,
+and 5 world state. The asset return matrix R is sampled in a way such that rokj ∼U([0.5,1.1])
+for all o, k, and j. Moreover, we set the length of the stochastic process to be 30. For the initial
+state, we sample each consumer’s endowment ei ∼U([0.01,0.1]) m and normalized so that the
+total endowment of each commodity add up to 1. We also sample each consumer’s type θi ∼
+U([1.0,5.0]) m, and set the world state to be 0. The transition probability function will stochastically
+transition from state s(o,E,Θ) to state s′ = (o ′,E ′,Θ ′) where o′ ∼U({0,1,2,3,4}) , E′ ∼
+0.002 +U([0.01,0.1]) n×m, andΘ ′ =Θ.
+Then, for both GAPNets method and neural projection method, we run 1000 episodes for each
+learning rate candidate in a grid search manner and measure the performance in terms of minimizing
+total first-order violation and average Bellman error. Finally, we pick the best hyperparameter for the
+final experiments.
+In the final experiments, we run GAPNets for 2000 episodes using learning rates ηω = 1×
+10−5,η σ = 1×10 −5 for the linear economy, ηω = 2.5×10 −5,η σ = 2.5×10 −5 for the Cobb-
+Douglas economy, and ηω = 5×10 −5,η σ = 5×10 −5 for the Leontief economy. Similarly, we
+ran neural projection method for 2000 episodes using learning rates ηω = 5×10 −5 for the linear
+economy, ηω = 2.5×10 −5 for the Cobb-Douglas economy, and ηω = 5×10 −4 for the Leontief
+economy. In this process, we compute the exploitability of computed policy profile through gradient
+ascent of the adversarial network. In specific, we ran 1000 episodes of gradient ascent with learning
+rate ησ = 7.5×10 −4 for the linear economy, ησ = 1×10 −4 for the Cobb-Douglas economy, and
+ησ = 1×10 −4 for the Leontief economy. When estimating the neural loss function—cumulative
+regret for the GAPNets method and total first-order violations and average Bellman error for the
+neural projection method—we use 100 samples for GAPNets and 10 samples for the neural projection
+method. The primary reason for this difference is the high memory consumption of the neural
+projection method, which makes larger sample sizes infeasible.
+Next, for each economy, we randomly sample 50 policy profiles and record their total first-order
+violations, average Bellman errors, and exploitabilities. Finally, we normalize the results by the
+average of the sampled values.
+39
+
+===== PAGE 40 =====
+
+Published as a conference paper at ICLR 2026
+E.4 OTHERDETAILS
+Programming Languages, Packages, and LicensingWe ran our experiments in Python 3.7
+Van Rossum & Drake Jr (1995), using NumPy Harris et al. (2020), , CVXPY Diamond & Boyd
+(2016), Jax Bradbury et al. (2018), OPTAX Bradbury et al. (2018), Haiku Hennigan et al. (2020), and
+JaxOPT Blondel et al. (2021). All figures were graphed using Matplotlib Hunter (2007).
+Python software and documentation are licensed under the PSF License Agreement. Numpy is
+distributed under a liberal BSD license. Pandas is distributed under a new BSD license. Matplotlib
+only uses BSD compatible code, and its license is based on the PSF license. CVXPY is licensed
+under an APACHE license.
+Computational ResourcesThe experiments were conducted using Google Colab, which provides
+cloud-based computational resources. Specifically, we utilized an NVIDIA T4 GPU with the
+following specifications: GPU: NVIDIA T4 (16GB GDDR6), CPU: Intel Xeon (2 vCPUs), RAM:
+12GB, Storage: Colab-provided ephemeral storage.
+Code Repositorythe full details of our experiments, including hyperparameter search, fi-
+nal experiment configurations, and visualization code, can be found in our code repository
+(https://github.com/Sadie-Zhao/Infinite-Horizon-Markov-Economies-ICLR-2026).
+40

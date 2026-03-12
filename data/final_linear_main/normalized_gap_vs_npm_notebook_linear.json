@@ -1,0 +1,142 @@
+{
+  "gap_config": {
+    "num_samples_gap": 20,
+    "num_epochs": 200,
+    "num_epochs_exp": 60,
+    "num_episodes": 20,
+    "gap_lr": 1e-05,
+    "br_lr": 1e-05,
+    "exp_lr": 0.00075,
+    "warmup_lr_multiplier": 1.0,
+    "warmup_epochs": 0,
+    "print_iter": 50
+  },
+  "npm_config": {
+    "npm_lr": 5e-05,
+    "balance_constant": 0.5,
+    "num_epochs": 200,
+    "num_epochs_exp": 60,
+    "num_samples_npm": 10,
+    "num_episodes": 20,
+    "exp_lr": 0.00075,
+    "print_iter": 50
+  },
+  "baseline_config": {
+    "num_random_policies": 4,
+    "num_samples": 10,
+    "num_epochs_exp": 60,
+    "num_episodes": 20,
+    "exp_lr": 0.00075,
+    "print_iter": 60
+  },
+  "baseline_averages": {
+    "Total First Order Violation": 74762.08031845093,
+    "Excess Demand Violation": 0.07659693155437708,
+    "Consumer First-Order Violation": 74762.0054807663,
+    "Avg Bellman Error": 19.41061840392649,
+    "Max Bellman Error": 41.953117068856955,
+    "Exploitability": 159.61736583709717
+  },
+  "gap_final_metrics": {
+    "seller_first_order_violation": 0.022867774590849876,
+    "consumer_first_order_violation": 65.34185028076172,
+    "total_first_order_violation": 65.36471805535257,
+    "avg_bellman_error": 0.04985293000936508,
+    "exploitability": 22.16506004333496
+  },
+  "npm_final_metrics": {
+    "seller_first_order_violation": 0.1021152064204216,
+    "consumer_first_order_violation": 32.90058135986328,
+    "total_first_order_violation": 33.0026965662837,
+    "avg_bellman_error": 0.06335069239139557,
+    "exploitability": 47.898887634277344
+  },
+  "comparison": {
+    "Total First Order Violation": {
+      "GAP": [
+        73.32408905029297,
+        69.92791748046875,
+        67.15484619140625,
+        66.52626037597656
+      ],
+      "NPM": [
+        73.08541107177734,
+        54.71753692626953,
+        40.68241882324219,
+        36.51776885986328
+      ]
+    },
+    "Avg Bellman Error": {
+      "GAP": [
+        0.058500248938798904,
+        0.0516909621655941,
+        0.04818098619580269,
+        0.04300186038017273
+      ],
+      "NPM": [
+        0.03922462463378906,
+        0.039541490375995636,
+        0.03918749839067459,
+        0.03624530881643295
+      ]
+    },
+    "Exploitability": {
+      "GAP": [
+        30.317028045654297,
+        26.85851287841797,
+        25.440757751464844,
+        25.290607452392578
+      ],
+      "NPM": [
+        28.37460708618164,
+        26.320419311523438,
+        33.23185729980469,
+        41.64241027832031
+      ]
+    }
+  },
+  "normalized": {
+    "Total First Order Violation": {
+      "GAP": [
+        0.0009807657670568716,
+        0.00093533937502286,
+        0.0008982474257719759,
+        0.000889839609767496
+      ],
+      "NPM": [
+        0.0009775732665606445,
+        0.0007318889026789896,
+        0.0005441584644241362,
+        0.0004884530861676795
+      ]
+    },
+    "Avg Bellman Error": {
+      "GAP": [
+        0.0030138271600334554,
+        0.0026630250046612504,
+        0.002482197382544822,
+        0.0022153781752504115
+      ],
+      "NPM": [
+        0.002020781812178353,
+        0.00203710616288232,
+        0.0020188691351918763,
+        0.0018672928426175768
+      ]
+    },
+    "Exploitability": {
+      "GAP": [
+        0.18993564946182204,
+        0.1682681125425245,
+        0.15938590151543572,
+        0.1584452125228263
+      ],
+      "NPM": [
+        0.17776641618769912,
+        0.16489696577492463,
+        0.20819700366262509,
+        0.26088897069520534
+      ]
+    }
+  }
+}
